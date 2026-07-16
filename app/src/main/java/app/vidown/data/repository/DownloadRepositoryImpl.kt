@@ -37,7 +37,8 @@ class DownloadRepositoryImpl @Inject constructor(
 
     override suspend fun fetchVideoInfo(url: String): Result<VideoInfo> = withContext(Dispatchers.IO) {
         try {
-            val info = pythonBridge.fetchInfo(url)
+            val cookiesPath = app.vidown.data.python.CookieHelper.getCombinedCookiesPath(context)
+            val info = pythonBridge.fetchInfo(url, cookiesPath)
             Result.success(info)
         } catch (e: Exception) {
             Result.failure(e)
@@ -57,7 +58,11 @@ class DownloadRepositoryImpl @Inject constructor(
             filePath = null,
             fileSizeBytes = 0L,
             errorMessage = null,
-            createdAt = System.currentTimeMillis()
+            createdAt = System.currentTimeMillis(),
+            downloadedBytes = 0L,
+            totalBytes = 0L,
+            downloadSpeed = 0L,
+            downloadEta = 0L
         )
         val id = downloadDao.insertDownload(entity)
         startDownloadService()
@@ -119,6 +124,10 @@ class DownloadRepositoryImpl @Inject constructor(
         filePath = filePath,
         fileSizeBytes = fileSizeBytes,
         errorMessage = errorMessage,
-        createdAt = createdAt
+        createdAt = createdAt,
+        downloadedBytes = downloadedBytes,
+        totalBytes = totalBytes,
+        downloadSpeed = downloadSpeed,
+        downloadEta = downloadEta
     )
 }

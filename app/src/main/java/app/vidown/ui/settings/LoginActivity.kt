@@ -64,11 +64,10 @@ class LoginActivity : ComponentActivity() {
                             },
                             actions = {
                                 IconButton(onClick = {
-                                    val cookieManager = CookieManager.getInstance()
                                     val currentUrl = webViewInstance?.url ?: loginUrl
-                                    val cookies = cookieManager.getCookie(currentUrl)
-                                    if (cookies != null) {
-                                        CookieHelper.saveNetscapeCookies(this@LoginActivity, siteName, cookies)
+                                    val combined = getCombinedCookiesForSite(siteName, currentUrl)
+                                    if (combined.isNotEmpty()) {
+                                        CookieHelper.saveNetscapeCookies(this@LoginActivity, siteName, combined)
                                     }
                                     setResult(Activity.RESULT_OK)
                                     finish()
@@ -137,7 +136,10 @@ class LoginActivity : ComponentActivity() {
                                             if (url != null) {
                                                 val cookies = CookieManager.getInstance().getCookie(url)
                                                 if (cookies != null && (cookies.contains("SID") || cookies.contains("sessionid") || cookies.contains("auth_token") || cookies.contains("sid"))) {
-                                                    CookieHelper.saveNetscapeCookies(this@LoginActivity, siteName, cookies)
+                                                    val combined = getCombinedCookiesForSite(siteName, url)
+                                                    if (combined.isNotEmpty()) {
+                                                        CookieHelper.saveNetscapeCookies(this@LoginActivity, siteName, combined)
+                                                    }
                                                 }
                                             }
                                         }
@@ -151,5 +153,27 @@ class LoginActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun getCombinedCookiesForSite(siteName: String, fallbackUrl: String?): String {
+        val cookieManager = CookieManager.getInstance()
+        val urlsToQuery = when (siteName.lowercase()) {
+            "youtube" -> listOf("https://youtube.com", "https://www.youtube.com", "https://music.youtube.com")
+            "instagram" -> listOf("https://instagram.com", "https://www.instagram.com")
+            "twitter", "x" -> listOf("https://twitter.com", "https://x.com", "https://www.x.com")
+            "tiktok" -> listOf("https://tiktok.com", "https://www.tiktok.com")
+            else -> if (fallbackUrl != null) listOf(fallbackUrl) else emptyList()
+        }
+        val combinedCookies = mutableMapOf<String, String>()
+        for (url in urlsToQuery) {
+            val cookieString = cookieManager.getCookie(url) ?: continue
+            cookieString.split(";").forEach { pair ->
+                val parts = pair.split("=", limit = 2)
+                if (parts.size == 2) {
+                    combinedCookies[parts[0].trim()] = parts[1].trim()
+                }
+            }
+        }
+        return combinedCookies.map { "${it.key}=${it.value}" }.joinToString("; ")
     }
 }

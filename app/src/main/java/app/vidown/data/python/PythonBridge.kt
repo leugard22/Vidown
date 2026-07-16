@@ -8,11 +8,11 @@ import com.chaquo.python.Python
 
 class PythonBridge {
 
-    fun fetchInfo(url: String): VideoInfo {
+    fun fetchInfo(url: String, cookiesPath: String?): VideoInfo {
         val py = Python.getInstance()
         val module = py.getModule("bridge")
         try {
-            val result = module.callAttr("fetch_info", url)
+            val result = module.callAttr("fetch_info", url, cookiesPath)
             val title = result.asStringOrNull("title") ?: "Unknown Title"
             val thumbnail = result.asStringOrNull("thumbnail") ?: ""
             val uploader = result.asStringOrNull("uploader") ?: "Unknown Uploader"
@@ -34,10 +34,14 @@ class PythonBridge {
                     val note = formatObj.asStringOrNull("note") ?: "Best"
                     val ext = formatObj.asStringOrNull("ext") ?: "mp4"
                     val isAudio = formatObj.asBooleanOrDefault("is_audio", false)
-                    VideoFormat(formatId, note, ext, isAudio)
+                    val isVideoOnly = formatObj.asBooleanOrDefault("is_video_only", false)
+                    val fileSizeBytes = formatObj.asLongOrDefault("filesize", 0L)
+
+                    val targetFormatId = if (isVideoOnly) "$formatId+bestaudio" else formatId
+                    VideoFormat(targetFormatId, note, ext, isAudio, fileSizeBytes)
                 }
             } else {
-                listOf(VideoFormat("best", "Best", "mp4", false))
+                listOf(VideoFormat("best", "Best Quality (Auto)", "mp4", false, 0L))
             }
 
             return VideoInfo(
@@ -61,7 +65,16 @@ class PythonBridge {
 
     private fun PyObject.asLongOrDefault(key: String, default: Long): Long {
         val valObj = this.callAttr("get", key)
-        return if (valObj == null || valObj.toString() == "None") default else valObj.toLong()
+        if (valObj == null || valObj.toString() == "None") return default
+        return try {
+            valObj.toLong()
+        } catch (e: Exception) {
+            try {
+                valObj.toDouble().toLong()
+            } catch (ex: Exception) {
+                default
+            }
+        }
     }
 
     private fun PyObject.asBooleanOrDefault(key: String, default: Boolean): Boolean {

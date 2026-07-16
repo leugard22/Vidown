@@ -51,6 +51,15 @@ android {
         }
     }
 
+    splits {
+        abi {
+            isEnable = true
+            isUniversalApk = true
+            reset()
+            include("arm64-v8a", "x86_64")
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

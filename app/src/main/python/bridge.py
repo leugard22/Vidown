@@ -1,13 +1,15 @@
 import yt_dlp
 import os
 
-def fetch_info(url):
+def fetch_info(url, cookies_path=None):
     ydl_opts = {
         'quiet': True,
         'no_warnings': True,
         'no_color': True,
         'noplaylist': True,
     }
+    if cookies_path and os.path.exists(cookies_path):
+        ydl_opts['cookiefile'] = cookies_path
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(url, download=False)
         if not info:
@@ -21,41 +23,104 @@ def fetch_info(url):
         title = info.get('title') or info.get('playlist_title') or 'Unknown Title'
         thumbnail = info.get('thumbnail') or (info.get('thumbnails') and info.get('thumbnails')[0].get('url')) or ''
         uploader = info.get('uploader') or info.get('channel') or info.get('uploader_id') or 'Unknown Uploader'
-        duration = info.get('duration', 0)
+        duration = int(info.get('duration') or 0)
         extractor = info.get('extractor') or info.get('extractor_key') or 'Unknown'
 
         formats = info.get('formats', [])
-        max_height = 0
-        has_video = False
+        res_formats = []
+        seen_formats = set()
 
         for f in formats:
+            fid = f.get('format_id')
+            if not fid or fid in seen_formats:
+                continue
+
+            ext = f.get('ext') or 'mp4'
             h = f.get('height')
-            if h is not None and f.get('vcodec') != 'none':
-                has_video = True
-                if h > max_height:
-                    max_height = h
+            fps = f.get('fps')
+            vcodec = f.get('vcodec') or 'none'
+            acodec = f.get('acodec') or 'none'
+            abr = f.get('abr')
+            filesize = int(f.get('filesize') or f.get('filesize_approx') or 0)
 
-        if not max_height and info.get('height'):
-            max_height = info.get('height')
-            if max_height:
-                has_video = True
+            is_video = (vcodec != 'none')
+            is_audio = (acodec != 'none')
 
-        if not formats and info.get('url'):
-            has_video = True
+            if vcodec.startswith('mhtml') or ext == 'storyboard':
+                continue
 
-        res_formats = []
-        if has_video:
-            res_formats.append({'id': 'best', 'note': 'Best', 'ext': 'mp4', 'is_audio': False})
-            if max_height >= 1080:
-                res_formats.append({'id': '1080p', 'note': '1080p', 'ext': 'mp4', 'is_audio': False})
-            if max_height >= 720:
-                res_formats.append({'id': '720p', 'note': '720p', 'ext': 'mp4', 'is_audio': False})
-            if max_height >= 480:
-                res_formats.append({'id': '480p', 'note': '480p', 'ext': 'mp4', 'is_audio': False})
-            if max_height >= 360:
-                res_formats.append({'id': '360p', 'note': '360p', 'ext': 'mp4', 'is_audio': False})
+            if is_video and not is_audio:
+                note = f"{h}p" if h else "Video"
+                if fps and fps > 30:
+                    note += f"{fps}"
+                codec = vcodec.split('.')[0] if vcodec else 'unknown'
+                note += f" ({codec})"
+                res_formats.append({
+                    'id': fid,
+                    'note': note,
+                    'ext': ext,
+                    'is_audio': False,
+                    'is_video_only': True,
+                    'height': h or 0,
+                    'filesize': filesize
+                })
+                seen_formats.add(fid)
+            elif is_audio and not is_video:
+                bitrate = f"{int(abr)}k" if abr else "audio"
+                note = f"{bitrate} ({acodec.split('.')[0] if acodec else 'unknown'})"
+                res_formats.append({
+                    'id': fid,
+                    'note': note,
+                    'ext': ext,
+                    'is_audio': True,
+                    'is_video_only': False,
+                    'height': 0,
+                    'filesize': filesize
+                })
+                seen_formats.add(fid)
+            elif is_video and is_audio:
+                note = f"{h}p (Merged)" if h else "Video"
+                if fps and fps > 30:
+                    note += f"{fps}"
+                res_formats.append({
+                    'id': fid,
+                    'note': note,
+                    'ext': ext,
+                    'is_audio': False,
+                    'is_video_only': False,
+                    'height': h or 0,
+                    'filesize': filesize
+                })
+                seen_formats.add(fid)
 
-        res_formats.append({'id': 'audio', 'note': 'Audio', 'ext': 'mp3', 'is_audio': True})
+        video_formats = [f for f in res_formats if not f['is_audio']]
+        audio_formats = [f for f in res_formats if f['is_audio']]
+
+        video_formats.sort(key=lambda x: (x['height'], x['filesize']), reverse=True)
+        audio_formats.sort(key=lambda x: x['filesize'], reverse=True)
+
+        presets = [
+            {
+                'id': 'best',
+                'note': 'Best Quality (Auto)',
+                'ext': 'mp4',
+                'is_audio': False,
+                'is_video_only': False,
+                'height': 9999,
+                'filesize': 0
+            },
+            {
+                'id': 'audio',
+                'note': 'Audio Only (Auto)',
+                'ext': 'mp3',
+                'is_audio': True,
+                'is_video_only': False,
+                'height': 0,
+                'filesize': 0
+            }
+        ]
+
+        res_formats = presets + video_formats + audio_formats
 
         return {
             'title': title,
@@ -79,12 +144,14 @@ def download(url, format_preset, output_path, ffmpeg_dir, callback, cookies_path
 
     def _hook(d):
         if d['status'] == 'downloading':
-            total = d.get('total_bytes') or d.get('total_bytes_estimate') or 1
-            downloaded = d.get('downloaded_bytes', 0)
-            pct = int((downloaded / total) * 100)
-            callback.onProgress(pct, 'DOWNLOADING')
+            total = int(d.get('total_bytes') or d.get('total_bytes_estimate') or 0)
+            downloaded = int(d.get('downloaded_bytes') or 0)
+            pct = int((downloaded / total) * 100) if total > 0 else 0
+            speed = int(d.get('speed') or 0)
+            eta = int(d.get('eta') or 0)
+            callback.onProgress(pct, 'DOWNLOADING', downloaded, total, speed, eta)
         elif d['status'] == 'finished':
-            callback.onProgress(100, 'MERGING')
+            callback.onProgress(100, 'MERGING', 0, 0, 0, 0)
 
     opts = {
         'format': selected_format,

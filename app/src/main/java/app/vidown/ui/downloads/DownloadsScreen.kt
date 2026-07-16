@@ -363,8 +363,64 @@ fun DownloadCard(
                     progressPercent = item.progressPercent,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                        .padding(start = 12.dp, end = 12.dp, bottom = 4.dp)
                 )
+
+                if (item.status == DownloadStatus.DOWNLOADING) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val sizeText = if (item.totalBytes > 0L) {
+                            "${item.downloadedBytes.formatFileSize()} / ${item.totalBytes.formatFileSize()}"
+                        } else {
+                            "Downloading..."
+                        }
+
+                        val statsText = buildString {
+                            if (item.downloadSpeed > 0L) {
+                                append(item.downloadSpeed.formatFileSize())
+                                append("/s")
+                            }
+                            if (item.downloadEta > 0L) {
+                                if (isNotEmpty()) append(" · ")
+                                append("ETA: ")
+                                append(item.downloadEta.formatDuration())
+                            }
+                        }
+
+                        Text(
+                            text = sizeText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+
+                        Text(
+                            text = statsText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                    }
+                } else {
+                    val statusText = when (item.status) {
+                        DownloadStatus.MERGING -> "Merging video and audio..."
+                        DownloadStatus.QUEUED -> "Queued..."
+                        else -> ""
+                    }
+                    if (statusText.isNotEmpty()) {
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.outline,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                        )
+                    }
+                }
             }
         }
     }

@@ -19,6 +19,8 @@ import app.vidown.data.python.PythonBridge
 import app.vidown.data.storage.MediaStoreManager
 import app.vidown.data.storage.StorageHelper
 import app.vidown.ui.MainActivity
+import app.vidown.ui.util.formatDuration
+import app.vidown.ui.util.formatFileSize
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
@@ -61,7 +63,17 @@ class DownloadService : Service() {
     private lateinit var ffmpegExtractor: FfmpegExtractor
 
     private val activeJobs = ConcurrentHashMap<Long, Job>()
-    private val activeProgress = ConcurrentHashMap<Long, Triple<String, Int, DownloadStatus>>()
+    private val activeProgress = ConcurrentHashMap<Long, TaskProgressInfo>()
+
+    private data class TaskProgressInfo(
+        val title: String,
+        val percent: Int,
+        val status: DownloadStatus,
+        val downloadedBytes: Long = 0L,
+        val totalBytes: Long = 0L,
+        val speedBytesPerSec: Long = 0L,
+        val etaSeconds: Long = 0L
+    )
 
     override fun onCreate() {
         super.onCreate()
@@ -128,7 +140,7 @@ class DownloadService : Service() {
             if (currentTask.status == DownloadStatus.CANCELLED) return
             downloadDao.updateDownload(currentTask.copy(status = DownloadStatus.DOWNLOADING, progressPercent = 0))
 
-            updateActiveProgress(id, currentTask.title, 0, DownloadStatus.DOWNLOADING)
+            updateActiveProgress(id, currentTask.title, 0, DownloadStatus.DOWNLOADING, 0L, 0L, 0L, 0L)
 
             val ffmpegDir = ffmpegExtractor.getFfmpegPath()
             if (ffmpegDir == null) {
@@ -140,7 +152,14 @@ class DownloadService : Service() {
             val templatePath = File(outFolder, "%(title)s.%(ext)s").absolutePath
 
             val callback = object : ProgressCallback {
-                override fun onProgress(percent: Int, status: String) {
+                override fun onProgress(
+                    percent: Int,
+                    status: String,
+                    downloadedBytes: Long,
+                    totalBytes: Long,
+                    speedBytesPerSec: Long,
+                    etaSeconds: Long
+                ) {
                     val dbTask = kotlinx.coroutines.runBlocking {
                         downloadDao.getDownloadById(id)
                     }
@@ -158,12 +177,25 @@ class DownloadService : Service() {
                         downloadDao.updateDownload(
                             dbTask.copy(
                                 status = resolvedStatus,
-                                progressPercent = percent
+                                progressPercent = percent,
+                                downloadedBytes = downloadedBytes,
+                                totalBytes = totalBytes,
+                                downloadSpeed = speedBytesPerSec,
+                                downloadEta = etaSeconds
                             )
                         )
                     }
 
-                    updateActiveProgress(id, dbTask.title, percent, resolvedStatus)
+                    updateActiveProgress(
+                        id = id,
+                        title = dbTask.title,
+                        percent = percent,
+                        status = resolvedStatus,
+                        downloaded = downloadedBytes,
+                        total = totalBytes,
+                        speed = speedBytesPerSec,
+                        eta = etaSeconds
+                    )
                 }
             }
 
@@ -286,27 +318,69 @@ class DownloadService : Service() {
         }
     }
 
-    private fun updateActiveProgress(id: Long, title: String, percent: Int, status: DownloadStatus) {
-        activeProgress[id] = Triple(title, percent, status)
+    private fun updateActiveProgress(
+        id: Long,
+        title: String,
+        percent: Int,
+        status: DownloadStatus,
+        downloaded: Long = 0L,
+        total: Long = 0L,
+        speed: Long = 0L,
+        eta: Long = 0L
+    ) {
+        activeProgress[id] = TaskProgressInfo(
+            title = title,
+            percent = percent,
+            status = status,
+            downloadedBytes = downloaded,
+            totalBytes = total,
+            speedBytesPerSec = speed,
+            etaSeconds = eta
+        )
 
         val activeCount = activeJobs.size
         if (activeCount <= 1) {
             val singleTask = activeProgress.values.firstOrNull()
             if (singleTask != null) {
-                val label = when (singleTask.third) {
+                val label = when (singleTask.status) {
                     DownloadStatus.MERGING -> "Merging video and audio..."
-                    else -> "Downloading: ${singleTask.second}%"
+                    else -> {
+                        val speedStr = if (singleTask.speedBytesPerSec > 0L) {
+                            " @ " + singleTask.speedBytesPerSec.formatFileSize() + "/s"
+                        } else {
+                            ""
+                        }
+                        val etaStr = if (singleTask.etaSeconds > 0L) {
+                            " · ETA: ${singleTask.etaSeconds.formatDuration()}"
+                        } else {
+                            ""
+                        }
+                        val sizeStr = if (singleTask.totalBytes > 0L) {
+                            " (${singleTask.downloadedBytes.formatFileSize()} / ${singleTask.totalBytes.formatFileSize()})"
+                        } else {
+                            ""
+                        }
+                        "Downloading: ${singleTask.percent}%$sizeStr$speedStr$etaStr"
+                    }
                 }
-                updateNotification("${singleTask.first}\n$label", singleTask.second)
+                updateNotification("${singleTask.title}\n$label", singleTask.percent)
             } else {
                 updateNotification("Downloading...", 0)
             }
         } else {
-            val totalPercent = activeProgress.values.sumOf { it.second }
+            val totalPercent = activeProgress.values.sumOf { it.percent }
             val avgPercent = if (activeProgress.isNotEmpty()) totalPercent / activeProgress.size else 0
             val summary = activeProgress.values.joinToString(" | ") {
-                val label = if (it.third == DownloadStatus.MERGING) "Merging" else "${it.second}%"
-                "${it.first.take(12)}...: $label"
+                if (it.status == DownloadStatus.MERGING) {
+                    "${it.title.take(12)}...: Merging"
+                } else {
+                    val speedStr = if (it.speedBytesPerSec > 0L) {
+                        " @ " + it.speedBytesPerSec.formatFileSize() + "/s"
+                    } else {
+                        ""
+                    }
+                    "${it.title.take(12)}...: ${it.percent}%$speedStr"
+                }
             }
             updateNotification("Downloading $activeCount items ($avgPercent%)\n$summary", avgPercent)
         }
