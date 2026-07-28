@@ -50,3 +50,23 @@ val DarkSurfaceVariant = Color(0xFF21222E)
 val DarkOnSurfaceVariant = Color(0xFFC7C5D0)
 val DarkOutline = Color(0xFF90909A)
 val DarkOutlineVariant = Color(0xFF45464F)
+
+val OceanBluePrimary = Color(0xFF006399)
+val OceanBlueLightPrimaryContainer = Color(0xFFCBE6FF)
+val OceanBlueDarkPrimary = Color(0xFF90CDFF)
+val OceanBlueDarkPrimaryContainer = Color(0xFF004A75)
+
+val EmeraldGreenPrimary = Color(0xFF006C4C)
+val EmeraldGreenLightPrimaryContainer = Color(0xFF89F8C7)
+val EmeraldGreenDarkPrimary = Color(0xFF6CDCAC)
+val EmeraldGreenDarkPrimaryContainer = Color(0xFF005239)
+
+val SunsetOrangePrimary = Color(0xFFA04000)
+val SunsetOrangeLightPrimaryContainer = Color(0xFFFFDBCF)
+val SunsetOrangeDarkPrimary = Color(0xFFFFB59D)
+val SunsetOrangeDarkPrimaryContainer = Color(0xFF802A00)
+
+val CrimsonRedPrimary = Color(0xFFBB162C)
+val CrimsonRedLightPrimaryContainer = Color(0xFFFFDDA1)
+val CrimsonRedDarkPrimary = Color(0xFFFFB3AC)
+val CrimsonRedDarkPrimaryContainer = Color(0xFF92001A)

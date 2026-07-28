@@ -18,6 +18,8 @@ class MainViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val appThemeKey = stringPreferencesKey("app_theme")
+    private val useDynamicColorKey = androidx.datastore.preferences.core.booleanPreferencesKey("use_dynamic_color")
+    private val colorAccentKey = stringPreferencesKey("color_accent")
 
     val appTheme: StateFlow<String> = dataStore.data.map { preferences ->
         preferences[appThemeKey] ?: "system"
@@ -25,5 +27,21 @@ class MainViewModel @Inject constructor(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = "system"
+    )
+
+    val useDynamicColor: StateFlow<Boolean> = dataStore.data.map { preferences ->
+        preferences[useDynamicColorKey] ?: false
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
+    val colorAccent: StateFlow<String> = dataStore.data.map { preferences ->
+        preferences[colorAccentKey] ?: "default"
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = "default"
     )
 }

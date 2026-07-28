@@ -57,6 +57,7 @@ fun ProgressBar(
         DownloadStatus.DONE -> "Complete"
         DownloadStatus.FAILED -> "Failed"
         DownloadStatus.CANCELLED -> "Cancelled"
+        DownloadStatus.PAUSED -> "Paused"
     }
 
     Column(modifier = modifier) {

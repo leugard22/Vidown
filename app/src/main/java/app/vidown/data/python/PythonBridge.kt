@@ -1,5 +1,8 @@
 package app.vidown.data.python
 
+import app.vidown.data.model.FetchResult
+import app.vidown.data.model.PlaylistEntry
+import app.vidown.data.model.PlaylistInfo
 import app.vidown.data.model.VideoFormat
 import app.vidown.data.model.VideoInfo
 import com.chaquo.python.PyException
@@ -8,15 +11,12 @@ import com.chaquo.python.Python
 
 class PythonBridge {
 
-    fun fetchInfo(url: String, cookiesPath: String?): VideoInfo {
+    fun fetchInfo(url: String, cookiesPath: String?): FetchResult {
         val py = Python.getInstance()
         val module = py.getModule("bridge")
         try {
             val result = module.callAttr("fetch_info", url, cookiesPath)
-            val title = result.asStringOrNull("title") ?: "Unknown Title"
-            val thumbnail = result.asStringOrNull("thumbnail") ?: ""
-            val uploader = result.asStringOrNull("uploader") ?: "Unknown Uploader"
-            val durationSeconds = result.asLongOrDefault("duration", 0L)
+            val isPlaylist = result.asBooleanOrDefault("is_playlist", false)
             val extractor = result.asStringOrNull("extractor") ?: "Unknown"
 
             val platform = when {
@@ -27,32 +27,68 @@ class PythonBridge {
                 else -> extractor.lowercase().replaceFirstChar { it.uppercase() }
             }
 
-            val formatsListObj = result.callAttr("get", "formats")
-            val formats = if (formatsListObj != null && formatsListObj.toString() != "None") {
-                formatsListObj.asList().map { formatObj ->
-                    val formatId = formatObj.asStringOrNull("id") ?: "best"
-                    val note = formatObj.asStringOrNull("note") ?: "Best"
-                    val ext = formatObj.asStringOrNull("ext") ?: "mp4"
-                    val isAudio = formatObj.asBooleanOrDefault("is_audio", false)
-                    val isVideoOnly = formatObj.asBooleanOrDefault("is_video_only", false)
-                    val fileSizeBytes = formatObj.asLongOrDefault("filesize", 0L)
-
-                    val targetFormatId = if (isVideoOnly) "$formatId+bestaudio" else formatId
-                    VideoFormat(targetFormatId, note, ext, isAudio, fileSizeBytes)
+            if (isPlaylist) {
+                val title = result.asStringOrNull("title") ?: "Playlist"
+                val entriesObj = result.callAttr("get", "entries")
+                val entries = if (entriesObj != null && entriesObj.toString() != "None") {
+                    entriesObj.asList().map { entryObj ->
+                        val eTitle = entryObj.asStringOrNull("title") ?: "Unknown Title"
+                        val eUrl = entryObj.asStringOrNull("url") ?: ""
+                        val eThumb = entryObj.asStringOrNull("thumbnail") ?: ""
+                        val eDuration = entryObj.asLongOrDefault("duration", 0L)
+                        PlaylistEntry(
+                            title = eTitle,
+                            url = eUrl,
+                            durationSeconds = eDuration,
+                            thumbnailUrl = eThumb
+                        )
+                    }
+                } else {
+                    emptyList()
                 }
+                return FetchResult.Playlist(
+                    PlaylistInfo(
+                        url = url,
+                        title = title,
+                        platform = platform,
+                        entries = entries
+                    )
+                )
             } else {
-                listOf(VideoFormat("best", "Best Quality (Auto)", "mp4", false, 0L))
-            }
+                val title = result.asStringOrNull("title") ?: "Unknown Title"
+                val thumbnail = result.asStringOrNull("thumbnail") ?: ""
+                val uploader = result.asStringOrNull("uploader") ?: "Unknown Uploader"
+                val durationSeconds = result.asLongOrDefault("duration", 0L)
 
-            return VideoInfo(
-                url = url,
-                title = title,
-                thumbnailUrl = thumbnail,
-                platform = platform,
-                durationSeconds = durationSeconds,
-                formats = formats,
-                uploader = uploader
-            )
+                val formatsListObj = result.callAttr("get", "formats")
+                val formats = if (formatsListObj != null && formatsListObj.toString() != "None") {
+                    formatsListObj.asList().map { formatObj ->
+                        val formatId = formatObj.asStringOrNull("id") ?: "best"
+                        val note = formatObj.asStringOrNull("note") ?: "Best"
+                        val ext = formatObj.asStringOrNull("ext") ?: "mp4"
+                        val isAudio = formatObj.asBooleanOrDefault("is_audio", false)
+                        val isVideoOnly = formatObj.asBooleanOrDefault("is_video_only", false)
+                        val fileSizeBytes = formatObj.asLongOrDefault("filesize", 0L)
+
+                        val targetFormatId = if (isVideoOnly) "$formatId+bestaudio" else formatId
+                        VideoFormat(targetFormatId, note, ext, isAudio, fileSizeBytes)
+                    }
+                } else {
+                    listOf(VideoFormat("best", "Best Quality (Auto)", "mp4", false, 0L))
+                }
+
+                return FetchResult.Video(
+                    VideoInfo(
+                        url = url,
+                        title = title,
+                        thumbnailUrl = thumbnail,
+                        platform = platform,
+                        durationSeconds = durationSeconds,
+                        formats = formats,
+                        uploader = uploader
+                    )
+                )
+            }
         } catch (e: PyException) {
             throw Exception(e.message ?: "Failed to extract video information")
         }

@@ -76,17 +76,38 @@ private val StaticLightColorScheme = lightColorScheme(
 
 @Composable
 fun Theme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    appTheme: String = "system",
     dynamicColor: Boolean = false,
+    colorAccent: String = "default",
     content: @Composable () -> Unit
 ) {
+    val systemInDark = isSystemInDarkTheme()
+    val isOled = appTheme == "oled"
+    val isDark = when (appTheme) {
+        "light" -> false
+        "dark", "oled" -> true
+        else -> systemInDark
+    }
+
     val context = LocalContext.current
-    val colorScheme = when {
+    val baseScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        darkTheme -> StaticDarkColorScheme
-        else -> StaticLightColorScheme
+        isDark -> getAccentDarkScheme(colorAccent)
+        else -> getAccentLightScheme(colorAccent)
+    }
+
+    val colorScheme = if (isOled) {
+        baseScheme.copy(
+            background = Color.Black,
+            surface = Color.Black,
+            surfaceVariant = Color(0xFF141416),
+            surfaceContainerHigh = Color(0xFF1A1A1E),
+            surfaceContainerHighest = Color(0xFF222228)
+        )
+    } else {
+        baseScheme
     }
 
     val view = LocalView.current
@@ -95,8 +116,8 @@ fun Theme(
             val window = (view.context as? Activity)?.window
             if (window != null) {
                 val wic = WindowCompat.getInsetsController(window, view)
-                wic.isAppearanceLightStatusBars = !darkTheme
-                wic.isAppearanceLightNavigationBars = !darkTheme
+                wic.isAppearanceLightStatusBars = !isDark
+                wic.isAppearanceLightNavigationBars = !isDark
             }
         }
     }
@@ -107,4 +128,44 @@ fun Theme(
         shapes = CustomShapes,
         content = content
     )
+}
+
+private fun getAccentLightScheme(accent: String) = when (accent) {
+    "ocean_blue" -> StaticLightColorScheme.copy(
+        primary = OceanBluePrimary,
+        primaryContainer = OceanBlueLightPrimaryContainer
+    )
+    "emerald_green" -> StaticLightColorScheme.copy(
+        primary = EmeraldGreenPrimary,
+        primaryContainer = EmeraldGreenLightPrimaryContainer
+    )
+    "sunset_orange" -> StaticLightColorScheme.copy(
+        primary = SunsetOrangePrimary,
+        primaryContainer = SunsetOrangeLightPrimaryContainer
+    )
+    "crimson_red" -> StaticLightColorScheme.copy(
+        primary = CrimsonRedPrimary,
+        primaryContainer = CrimsonRedLightPrimaryContainer
+    )
+    else -> StaticLightColorScheme
+}
+
+private fun getAccentDarkScheme(accent: String) = when (accent) {
+    "ocean_blue" -> StaticDarkColorScheme.copy(
+        primary = OceanBlueDarkPrimary,
+        primaryContainer = OceanBlueDarkPrimaryContainer
+    )
+    "emerald_green" -> StaticDarkColorScheme.copy(
+        primary = EmeraldGreenDarkPrimary,
+        primaryContainer = EmeraldGreenDarkPrimaryContainer
+    )
+    "sunset_orange" -> StaticDarkColorScheme.copy(
+        primary = SunsetOrangeDarkPrimary,
+        primaryContainer = SunsetOrangeDarkPrimaryContainer
+    )
+    "crimson_red" -> StaticDarkColorScheme.copy(
+        primary = CrimsonRedDarkPrimary,
+        primaryContainer = CrimsonRedDarkPrimaryContainer
+    )
+    else -> StaticDarkColorScheme
 }

@@ -2,11 +2,14 @@ import yt_dlp
 import os
 
 def fetch_info(url, cookies_path=None):
+    url_lower = url.lower()
+    is_playlist_url = 'playlist' in url_lower or ('list=' in url_lower and 'watch' not in url_lower and 'v=' not in url_lower)
     ydl_opts = {
         'quiet': True,
         'no_warnings': True,
         'no_color': True,
-        'noplaylist': True,
+        'noplaylist': not is_playlist_url,
+        'extract_flat': 'in_playlist' if is_playlist_url else False,
     }
     if cookies_path and os.path.exists(cookies_path):
         ydl_opts['cookiefile'] = cookies_path
@@ -15,10 +18,32 @@ def fetch_info(url, cookies_path=None):
         if not info:
             raise Exception("Failed to extract info")
 
-        if 'entries' in info:
-            entries = list(info.get('entries', []))
-            if entries and entries[0]:
-                info = entries[0]
+        if info.get('_type') == 'playlist' or 'entries' in info:
+            entries = info.get('entries', [])
+            res_entries = []
+            for entry in entries:
+                if not entry:
+                    continue
+                e_title = entry.get('title') or 'Unknown Title'
+                e_url = entry.get('url') or entry.get('webpage_url')
+                if not e_url and entry.get('id'):
+                    e_url = f"https://www.youtube.com/watch?v={entry.get('id')}"
+                if not e_url:
+                    continue
+                e_thumb = entry.get('thumbnail') or (entry.get('thumbnails') and entry.get('thumbnails')[0].get('url')) or ''
+                e_duration = int(entry.get('duration') or 0)
+                res_entries.append({
+                    'title': e_title,
+                    'url': e_url,
+                    'thumbnail': e_thumb,
+                    'duration': e_duration
+                })
+            return {
+                'is_playlist': True,
+                'title': info.get('title') or info.get('playlist_title') or 'Playlist',
+                'entries': res_entries,
+                'extractor': info.get('extractor') or info.get('extractor_key') or 'Unknown'
+            }
 
         title = info.get('title') or info.get('playlist_title') or 'Unknown Title'
         thumbnail = info.get('thumbnail') or (info.get('thumbnails') and info.get('thumbnails')[0].get('url')) or ''
@@ -162,6 +187,7 @@ def download(url, format_preset, output_path, ffmpeg_dir, callback, cookies_path
         'no_warnings': True,
         'no_color': True,
         'noplaylist': True,
+        'continuedl': True,
     }
 
     if ratelimit is not None and ratelimit > 0:

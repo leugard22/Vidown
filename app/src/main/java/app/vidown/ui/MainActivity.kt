@@ -16,6 +16,8 @@ import app.vidown.navigation.AppNavigation
 import app.vidown.navigation.BottomNavBar
 import app.vidown.ui.theme.Theme
 import dagger.hilt.android.AndroidEntryPoint
+import androidx.compose.runtime.LaunchedEffect
+import app.vidown.ui.settings.SettingsViewModel
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -24,14 +26,21 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val mainViewModel: MainViewModel = hiltViewModel()
-            val appTheme by mainViewModel.appTheme.collectAsStateWithLifecycle()
-            val isDark = when (appTheme) {
-                "light" -> false
-                "dark" -> true
-                else -> isSystemInDarkTheme()
+            val settingsViewModel: SettingsViewModel = hiltViewModel()
+
+            LaunchedEffect(Unit) {
+                settingsViewModel.checkAppUpdates(manual = false)
             }
 
-            Theme(darkTheme = isDark) {
+            val appTheme by mainViewModel.appTheme.collectAsStateWithLifecycle()
+            val useDynamicColor by mainViewModel.useDynamicColor.collectAsStateWithLifecycle()
+            val colorAccent by mainViewModel.colorAccent.collectAsStateWithLifecycle()
+
+            Theme(
+                appTheme = appTheme,
+                dynamicColor = useDynamicColor,
+                colorAccent = colorAccent
+            ) {
                 val navController = rememberNavController()
                 Scaffold(
                     bottomBar = { BottomNavBar(navController = navController) },

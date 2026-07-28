@@ -47,14 +47,28 @@ class HomeViewModel @Inject constructor(
             }.first()
 
             downloadRepository.fetchVideoInfo(targetUrl)
-                .onSuccess { info ->
-                    val defaultFormat = info.formats.firstOrNull { it.formatId == defaultQualityPreset }
-                        ?: info.formats.firstOrNull()
-                        ?: VideoFormat("best", "Best", "mp4", false)
-                    _uiState.value = HomeUiState.Success(info, defaultFormat)
+                .onSuccess { result ->
+                    when (result) {
+                        is app.vidown.data.model.FetchResult.Video -> {
+                            val info = result.info
+                            val defaultFormat = info.formats.firstOrNull { it.formatId == defaultQualityPreset }
+                                ?: info.formats.firstOrNull()
+                                ?: VideoFormat("best", "Best", "mp4", false)
+                            _uiState.value = HomeUiState.Success(info, defaultFormat)
+                        }
+                        is app.vidown.data.model.FetchResult.Playlist -> {
+                            val info = result.info
+                            val allUrls = info.entries.map { it.url }.toSet()
+                            _uiState.value = HomeUiState.PlaylistSuccess(
+                                playlistInfo = info,
+                                selectedPreset = defaultQualityPreset,
+                                selectedEntries = allUrls
+                            )
+                        }
+                    }
                 }
                 .onFailure { error ->
-                    _uiState.value = HomeUiState.Error(error.message ?: "Failed to retrieve video details")
+                    _uiState.value = HomeUiState.Error(error.message ?: "Failed to retrieve media details")
                 }
         }
     }
@@ -63,6 +77,38 @@ class HomeViewModel @Inject constructor(
         val currentState = _uiState.value
         if (currentState is HomeUiState.Success) {
             _uiState.value = currentState.copy(selectedFormat = format)
+        }
+    }
+
+    fun selectPlaylistPreset(preset: String) {
+        val currentState = _uiState.value
+        if (currentState is HomeUiState.PlaylistSuccess) {
+            _uiState.value = currentState.copy(selectedPreset = preset)
+        }
+    }
+
+    fun togglePlaylistEntry(url: String) {
+        val currentState = _uiState.value
+        if (currentState is HomeUiState.PlaylistSuccess) {
+            val updated = currentState.selectedEntries.toMutableSet()
+            if (updated.contains(url)) {
+                updated.remove(url)
+            } else {
+                updated.add(url)
+            }
+            _uiState.value = currentState.copy(selectedEntries = updated)
+        }
+    }
+
+    fun toggleAllPlaylistEntries(selectAll: Boolean) {
+        val currentState = _uiState.value
+        if (currentState is HomeUiState.PlaylistSuccess) {
+            val updated = if (selectAll) {
+                currentState.playlistInfo.entries.map { it.url }.toSet()
+            } else {
+                emptySet()
+            }
+            _uiState.value = currentState.copy(selectedEntries = updated)
         }
     }
 
@@ -75,6 +121,51 @@ class HomeViewModel @Inject constructor(
                     format = currentState.selectedFormat,
                     info = currentState.info
                 )
+                _url.value = ""
+                _uiState.value = HomeUiState.Idle
+            }
+        }
+    }
+
+    fun startPlaylistDownload() {
+        val currentState = _uiState.value
+        if (currentState is HomeUiState.PlaylistSuccess) {
+            viewModelScope.launch {
+                val preset = currentState.selectedPreset
+                val note = when (preset) {
+                    "audio" -> "Audio Only"
+                    "1080p" -> "1080p Video"
+                    "720p" -> "720p Video"
+                    "480p" -> "480p Video"
+                    else -> "Best Quality"
+                }
+                val format = VideoFormat(
+                    formatId = preset,
+                    note = note,
+                    ext = if (preset == "audio") "mp3" else "mp4",
+                    isAudioOnly = preset == "audio",
+                    fileSizeBytes = 0L
+                )
+
+                currentState.playlistInfo.entries.forEach { entry ->
+                    if (currentState.selectedEntries.contains(entry.url)) {
+                        val videoInfo = app.vidown.data.model.VideoInfo(
+                            url = entry.url,
+                            title = entry.title,
+                            thumbnailUrl = entry.thumbnailUrl,
+                            platform = currentState.playlistInfo.platform,
+                            durationSeconds = entry.durationSeconds,
+                            formats = listOf(format),
+                            uploader = "Playlist"
+                        )
+                        downloadRepository.enqueueDownload(
+                            url = entry.url,
+                            format = format,
+                            info = videoInfo
+                        )
+                    }
+                }
+
                 _url.value = ""
                 _uiState.value = HomeUiState.Idle
             }

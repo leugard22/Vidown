@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -25,6 +26,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SlowMotionVideo
 import androidx.compose.material3.Card
@@ -77,7 +80,7 @@ fun DownloadsScreen(
     val pagerState = rememberPagerState(pageCount = { tabTitles.size })
     val coroutineScope = rememberCoroutineScope()
 
-    val activeCount = downloads.count { it.status in listOf(DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING, DownloadStatus.MERGING) }
+    val activeCount = downloads.count { it.status in listOf(DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING, DownloadStatus.MERGING, DownloadStatus.PAUSED) }
     val completedCount = downloads.count { it.status == DownloadStatus.DONE }
 
     Column(
@@ -115,12 +118,21 @@ fun DownloadsScreen(
                     )
                 }
             } else if (pagerState.currentPage == 0 && activeCount > 0) {
-                IconButton(onClick = { viewModel.cancelAllActive() }) {
-                    Icon(
-                        imageVector = Icons.Default.Cancel,
-                        contentDescription = "Cancel All",
-                        tint = MaterialTheme.colorScheme.error
-                    )
+                Row {
+                    IconButton(onClick = { viewModel.pauseAllActive() }) {
+                        Icon(
+                            imageVector = Icons.Default.Pause,
+                            contentDescription = "Pause All",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    IconButton(onClick = { viewModel.cancelAllActive() }) {
+                        Icon(
+                            imageVector = Icons.Default.Cancel,
+                            contentDescription = "Cancel All",
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             }
         }
@@ -160,7 +172,7 @@ fun DownloadsScreen(
             modifier = Modifier.fillMaxSize()
         ) { page ->
             val pageDownloads = when (page) {
-                0 -> downloads.filter { it.status in listOf(DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING, DownloadStatus.MERGING) }
+                0 -> downloads.filter { it.status in listOf(DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING, DownloadStatus.MERGING, DownloadStatus.PAUSED) }
                 1 -> downloads.filter { it.status == DownloadStatus.DONE }
                 else -> downloads.filter { it.status in listOf(DownloadStatus.FAILED, DownloadStatus.CANCELLED) }
             }
@@ -207,13 +219,14 @@ fun DownloadsScreen(
                                             modifier = Modifier.size(24.dp)
                                         )
                                     }
-                                },
-                                content = {
+                                },                                 content = {
                                     DownloadCard(
                                         item = item,
                                         onCancel = { viewModel.cancel(item.id) },
                                         onDelete = { viewModel.delete(item.id) },
-                                        onRetry = { viewModel.retry(item.id) }
+                                        onRetry = { viewModel.retry(item.id) },
+                                        onPause = { viewModel.pause(item.id) },
+                                        onResume = { viewModel.resume(item.id) }
                                     )
                                 }
                             )
@@ -223,6 +236,8 @@ fun DownloadsScreen(
                                 onCancel = { viewModel.cancel(item.id) },
                                 onDelete = { viewModel.delete(item.id) },
                                 onRetry = { viewModel.retry(item.id) },
+                                onPause = { viewModel.pause(item.id) },
+                                onResume = { viewModel.resume(item.id) },
                                 modifier = Modifier.animateItem()
                             )
                         }
@@ -239,9 +254,11 @@ fun DownloadCard(
     onCancel: () -> Unit,
     onDelete: () -> Unit,
     onRetry: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isActive = item.status in listOf(DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING, DownloadStatus.MERGING)
+    val isActive = item.status in listOf(DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING, DownloadStatus.MERGING, DownloadStatus.PAUSED)
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -288,7 +305,7 @@ fun DownloadCard(
                         Spacer(modifier = Modifier.height(4.dp))
 
                         val subText = when (item.status) {
-                            DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING, DownloadStatus.MERGING -> item.selectedQuality
+                            DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING, DownloadStatus.MERGING, DownloadStatus.PAUSED -> item.selectedQuality
                             DownloadStatus.DONE -> {
                                 val sizeText = if (item.fileSizeBytes > 0) " · ${item.fileSizeBytes.formatFileSize()}" else ""
                                 val durationText = if (item.durationSeconds > 0) " · ${item.durationSeconds.formatDuration()}" else ""
@@ -322,7 +339,52 @@ fun DownloadCard(
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (isActive) {
+                        if (item.status == DownloadStatus.PAUSED) {
+                            FilledTonalIconButton(
+                                onClick = onResume,
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.primary
+                                ),
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PlayArrow,
+                                    contentDescription = "Resume",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            FilledTonalIconButton(
+                                onClick = onCancel,
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    contentColor = MaterialTheme.colorScheme.error
+                                ),
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Cancel,
+                                    contentDescription = "Cancel",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        } else if (item.status in listOf(DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING, DownloadStatus.MERGING)) {
+                            FilledTonalIconButton(
+                                onClick = onPause,
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                ),
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Pause,
+                                    contentDescription = "Pause",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
                             FilledTonalIconButton(
                                 onClick = onCancel,
                                 colors = IconButtonDefaults.filledTonalIconButtonColors(
@@ -408,6 +470,11 @@ fun DownloadCard(
                     val statusText = when (item.status) {
                         DownloadStatus.MERGING -> "Merging video and audio..."
                         DownloadStatus.QUEUED -> "Queued..."
+                        DownloadStatus.PAUSED -> if (item.totalBytes > 0L) {
+                            "Paused · ${item.downloadedBytes.formatFileSize()} / ${item.totalBytes.formatFileSize()}"
+                        } else {
+                            "Paused"
+                        }
                         else -> ""
                     }
                     if (statusText.isNotEmpty()) {

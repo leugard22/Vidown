@@ -29,6 +29,18 @@ class DownloadsViewModel @Inject constructor(
         }
     }
 
+    fun pause(id: Long) {
+        viewModelScope.launch {
+            downloadRepository.pauseDownload(id)
+        }
+    }
+
+    fun resume(id: Long) {
+        viewModelScope.launch {
+            downloadRepository.resumeDownload(id)
+        }
+    }
+
     fun delete(id: Long) {
         viewModelScope.launch {
             downloadRepository.deleteDownload(id)
@@ -50,6 +62,12 @@ class DownloadsViewModel @Inject constructor(
     fun cancelAllActive() {
         viewModelScope.launch {
             downloadRepository.cancelAllActiveDownloads()
+        }
+    }
+
+    fun pauseAllActive() {
+        viewModelScope.launch {
+            downloadRepository.pauseAllActiveDownloads()
         }
     }
 }

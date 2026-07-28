@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- **ABI Split APKs**: Enabled split APK generation by target architectures (`arm64-v8a` and `x86_64`) to reduce package download sizes.
+- **Comprehensive Login Cookies**: Merges root and subdomain-scoped cookies in WebView to fix login state validation for private media fetches.
+- **Advanced Format Selector**: Displays all dynamic video, audio, and merged streams in a scrollable dropdown showing file extensions and formatted sizes.
+- **Real-Time Download Stats**: Tracks and displays transfer speed, ETA, and progress size inside active downloader items and system notifications.
+
 ## [2026.07.16] - 2026-07-16
 
 ### Added

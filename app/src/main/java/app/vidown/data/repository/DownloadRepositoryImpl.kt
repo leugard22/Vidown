@@ -6,15 +6,16 @@ import app.vidown.data.db.DownloadDao
 import app.vidown.data.db.DownloadEntity
 import app.vidown.data.model.DownloadItem
 import app.vidown.data.model.DownloadStatus
+import app.vidown.data.model.FetchResult
 import app.vidown.data.model.VideoFormat
 import app.vidown.data.model.VideoInfo
 import app.vidown.data.python.PythonBridge
 import app.vidown.service.DownloadService
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
-import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 
 class DownloadRepositoryImpl @Inject constructor(
@@ -35,7 +36,7 @@ class DownloadRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun fetchVideoInfo(url: String): Result<VideoInfo> = withContext(Dispatchers.IO) {
+    override suspend fun fetchVideoInfo(url: String): Result<FetchResult> = withContext(Dispatchers.IO) {
         try {
             val cookiesPath = app.vidown.data.python.CookieHelper.getCombinedCookiesPath(context)
             val info = pythonBridge.fetchInfo(url, cookiesPath)
@@ -76,6 +77,26 @@ class DownloadRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun pauseDownload(id: Long) {
+        val entity = downloadDao.getDownloadById(id)
+        if (entity != null && (entity.status == DownloadStatus.QUEUED || entity.status == DownloadStatus.DOWNLOADING || entity.status == DownloadStatus.MERGING)) {
+            downloadDao.updateDownload(entity.copy(status = DownloadStatus.PAUSED))
+        }
+    }
+
+    override suspend fun resumeDownload(id: Long) {
+        val entity = downloadDao.getDownloadById(id)
+        if (entity != null && entity.status == DownloadStatus.PAUSED) {
+            downloadDao.updateDownload(
+                entity.copy(
+                    status = DownloadStatus.QUEUED,
+                    errorMessage = null
+                )
+            )
+            startDownloadService()
+        }
+    }
+
     override suspend fun deleteDownload(id: Long) {
         downloadDao.deleteDownloadById(id)
     }
@@ -100,6 +121,10 @@ class DownloadRepositoryImpl @Inject constructor(
 
     override suspend fun cancelAllActiveDownloads() {
         downloadDao.cancelAllActiveDownloads()
+    }
+
+    override suspend fun pauseAllActiveDownloads() {
+        downloadDao.pauseAllActiveDownloads()
     }
 
     private fun startDownloadService() {

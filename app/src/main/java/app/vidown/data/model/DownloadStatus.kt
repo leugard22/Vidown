@@ -6,5 +6,6 @@ enum class DownloadStatus {
     MERGING,
     DONE,
     FAILED,
-    CANCELLED
+    CANCELLED,
+    PAUSED
 }

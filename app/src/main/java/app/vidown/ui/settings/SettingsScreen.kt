@@ -8,16 +8,20 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -27,7 +31,11 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.SettingsSuggest
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import app.vidown.ui.util.formatFileSize
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
@@ -65,6 +73,8 @@ fun SettingsScreen(
 ) {
     val defaultQuality by viewModel.defaultQuality.collectAsStateWithLifecycle()
     val appTheme by viewModel.appTheme.collectAsStateWithLifecycle()
+    val useDynamicColor by viewModel.useDynamicColor.collectAsStateWithLifecycle()
+    val colorAccent by viewModel.colorAccent.collectAsStateWithLifecycle()
     val maxConcurrentDownloads by viewModel.maxConcurrentDownloads.collectAsStateWithLifecycle()
     val downloadSpeedLimit by viewModel.downloadSpeedLimit.collectAsStateWithLifecycle()
     val customDownloadDir by viewModel.customDownloadDir.collectAsStateWithLifecycle()
@@ -72,6 +82,7 @@ fun SettingsScreen(
     val pythonVersion by viewModel.pythonVersion.collectAsStateWithLifecycle()
     val ytdlVersion by viewModel.ytdlVersion.collectAsStateWithLifecycle()
     val updateStatus by viewModel.updateStatus.collectAsStateWithLifecycle()
+    val appUpdateState by viewModel.appUpdateState.collectAsStateWithLifecycle()
 
     var showSubLangsDialog by remember { mutableStateOf(false) }
 
@@ -113,7 +124,8 @@ fun SettingsScreen(
     val themeOptions = mapOf(
         "system" to "System Default",
         "light" to "Light",
-        "dark" to "Dark"
+        "dark" to "Dark",
+        "oled" to "Pure Black (OLED)"
     )
 
     val speedLimitOptions = mapOf(
@@ -341,6 +353,117 @@ fun SettingsScreen(
                     )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                )
+
+                ListItem(
+                    headlineContent = {
+                        Text(
+                            text = "Dynamic Color",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                    },
+                    supportingContent = {
+                        Text(
+                            text = "Use system wallpaper colors (Material You)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                    },
+                    leadingContent = {
+                        Icon(
+                            imageVector = Icons.Default.Palette,
+                            contentDescription = null,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = useDynamicColor,
+                            onCheckedChange = { viewModel.updateUseDynamicColor(it) }
+                        )
+                    },
+                    colors = ListItemDefaults.colors(
+                        containerColor = Color.Transparent,
+                        headlineColor = MaterialTheme.colorScheme.onSurface,
+                        leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                )
+            }
+
+            if (!useDynamicColor) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    Text(
+                        text = "Accent Color Preset",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    val accents = listOf(
+                        "default" to ("Purple" to app.vidown.ui.theme.BrandPrimary),
+                        "ocean_blue" to ("Ocean" to app.vidown.ui.theme.OceanBluePrimary),
+                        "emerald_green" to ("Emerald" to app.vidown.ui.theme.EmeraldGreenPrimary),
+                        "sunset_orange" to ("Sunset" to app.vidown.ui.theme.SunsetOrangePrimary),
+                        "crimson_red" to ("Crimson" to app.vidown.ui.theme.CrimsonRedPrimary)
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        accents.forEach { (key, pair) ->
+                            val (label, accentColor) = pair
+                            val isSelected = colorAccent == key
+                            Column(
+                                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { viewModel.updateColorAccent(key) }
+                                    .padding(4.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(androidx.compose.foundation.shape.CircleShape)
+                                        .background(accentColor),
+                                    contentAlignment = androidx.compose.ui.Alignment.Center
+                                ) {
+                                    if (isSelected) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(12.dp)
+                                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                                .background(Color.White)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             HorizontalDivider(
@@ -730,6 +853,95 @@ fun SettingsScreen(
                 containerColor = MaterialTheme.colorScheme.surfaceVariant
             )
         ) {
+            val currentAppVersion = remember(context) {
+                try {
+                    val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+                    pInfo.versionName ?: "1.0.0"
+                } catch (e: Exception) {
+                    "1.0.0"
+                }
+            }
+
+            ListItem(
+                headlineContent = {
+                    Text(
+                        text = "Vidown Application",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                },
+                supportingContent = {
+                    val statusText = when (val state = appUpdateState) {
+                        AppUpdateState.Idle -> "v$currentAppVersion"
+                        AppUpdateState.Checking -> "Checking for updates..."
+                        is AppUpdateState.UpdateAvailable -> "v${state.latestVersionName} available"
+                        is AppUpdateState.Downloading -> "Downloading: ${(state.progress * 100).toInt()}%"
+                        is AppUpdateState.ReadyToInstall -> "Ready to install"
+                        AppUpdateState.UpToDate -> "v$currentAppVersion (Up to date)"
+                        is AppUpdateState.Error -> "Update failed: ${state.message}"
+                    }
+                    val statusColor = when (appUpdateState) {
+                        is AppUpdateState.Error -> MaterialTheme.colorScheme.error
+                        is AppUpdateState.UpdateAvailable, is AppUpdateState.ReadyToInstall -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.outline
+                    }
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = statusColor
+                    )
+                },
+                leadingContent = {
+                    Icon(
+                        imageVector = Icons.Default.SystemUpdate,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp)
+                    )
+                },
+                trailingContent = {
+                    when (val state = appUpdateState) {
+                        AppUpdateState.Checking, is AppUpdateState.Downloading -> {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        is AppUpdateState.UpdateAvailable -> {
+                            TextButton(
+                                onClick = { viewModel.downloadAppUpdate(state.downloadUrl) }
+                            ) {
+                                Text("Update", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        is AppUpdateState.ReadyToInstall -> {
+                            TextButton(
+                                onClick = { viewModel.installApk(state.apkFile) }
+                            ) {
+                                Text("Install", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        else -> {
+                            TextButton(
+                                onClick = { viewModel.checkAppUpdates(manual = true) }
+                            ) {
+                                Text("Check")
+                            }
+                        }
+                    }
+                },
+                colors = ListItemDefaults.colors(
+                    containerColor = Color.Transparent,
+                    headlineColor = MaterialTheme.colorScheme.onSurface,
+                    leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            )
+
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            )
+
             ListItem(
                 headlineContent = {
                     Text(
@@ -840,6 +1052,15 @@ fun SettingsScreen(
             currentLangs = subtitleLangs,
             onDismiss = { showSubLangsDialog = false },
             onSave = { viewModel.updateSubtitleLangs(it) }
+        )
+    }
+
+    val currentUpdateState = appUpdateState
+    if (currentUpdateState is AppUpdateState.UpdateAvailable) {
+        AppUpdateDialog(
+            state = currentUpdateState,
+            onConfirm = { viewModel.downloadAppUpdate(currentUpdateState.downloadUrl) },
+            onDismiss = { viewModel.resetAppUpdateState() }
         )
     }
 }
@@ -973,5 +1194,68 @@ private fun SectionLabel(text: String) {
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.outline,
         modifier = Modifier.padding(horizontal = 4.dp)
+    )
+}
+
+@Composable
+fun AppUpdateDialog(
+    state: AppUpdateState.UpdateAvailable,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "New Update: v${state.latestVersionName}",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (state.sizeBytes > 0L) {
+                    Text(
+                        text = "Download Size: ${state.sizeBytes.formatFileSize()}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+
+                Text(
+                    text = "Changelog:",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 200.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                        .padding(12.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        text = state.releaseNotes,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onConfirm) {
+                Text("Update Now")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Later")
+            }
+        }
     )
 }

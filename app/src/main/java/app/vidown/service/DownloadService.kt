@@ -84,7 +84,10 @@ class DownloadService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        processQueue()
+        serviceScope.launch {
+            downloadDao.pauseOrphanedDownloads()
+            processQueue()
+        }
         return START_STICKY
     }
 
@@ -165,6 +168,9 @@ class DownloadService : Service() {
                     }
                     if (dbTask == null || dbTask.status == DownloadStatus.CANCELLED) {
                         throw RuntimeException("CANCELLED")
+                    }
+                    if (dbTask.status == DownloadStatus.PAUSED) {
+                        throw RuntimeException("PAUSED")
                     }
 
                     val resolvedStatus = when (status) {
@@ -303,11 +309,19 @@ class DownloadService : Service() {
                 }
             } catch (e: Exception) {
                 val causeMessage = e.cause?.message ?: e.message ?: ""
-                if (causeMessage.contains("CANCELLED") || e.message?.contains("CANCELLED") == true) {
+                if (causeMessage.contains("PAUSED") || e.message?.contains("PAUSED") == true) {
+                    val pausedTask = downloadDao.getDownloadById(id)
+                    if (pausedTask != null) {
+                        downloadDao.updateDownload(pausedTask.copy(status = DownloadStatus.PAUSED))
+                    }
+                } else if (causeMessage.contains("CANCELLED") || e.message?.contains("CANCELLED") == true) {
                     val cancelledTask = downloadDao.getDownloadById(id)
                     if (cancelledTask != null) {
                         downloadDao.updateDownload(cancelledTask.copy(status = DownloadStatus.CANCELLED))
                     }
+                    try {
+                        outFolder.deleteRecursively()
+                    } catch (ignored: Exception) {}
                 } else {
                     updateTaskError(id, e.message ?: "Unknown download error")
                 }
@@ -528,6 +542,11 @@ class DownloadService : Service() {
     }
 
     override fun onDestroy() {
+        try {
+            kotlinx.coroutines.runBlocking {
+                downloadDao.pauseOrphanedDownloads()
+            }
+        } catch (ignored: Exception) {}
         serviceJob.cancel()
         serviceScope.cancel()
         super.onDestroy()
