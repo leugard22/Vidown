@@ -30,10 +30,38 @@ fun AppNavigation(
         navController = navController,
         startDestination = Screen.Home,
         modifier = modifier.padding(paddingValues),
-        enterTransition = { EnterTransition.None },
-        exitTransition = { ExitTransition.None },
-        popEnterTransition = { EnterTransition.None },
-        popExitTransition = { ExitTransition.None }
+        enterTransition = {
+            val initialIdx = getScreenIndex(initialState.destination.route)
+            val targetIdx = getScreenIndex(targetState.destination.route)
+            val isForward = targetIdx >= initialIdx
+            if (isForward) {
+                androidx.compose.animation.slideInHorizontally(
+                    animationSpec = androidx.compose.animation.core.tween(300),
+                    initialOffsetX = { it / 3 }
+                ) + androidx.compose.animation.fadeIn(animationSpec = androidx.compose.animation.core.tween(300))
+            } else {
+                androidx.compose.animation.slideInHorizontally(
+                    animationSpec = androidx.compose.animation.core.tween(300),
+                    initialOffsetX = { -it / 3 }
+                ) + androidx.compose.animation.fadeIn(animationSpec = androidx.compose.animation.core.tween(300))
+            }
+        },
+        exitTransition = {
+            val initialIdx = getScreenIndex(initialState.destination.route)
+            val targetIdx = getScreenIndex(targetState.destination.route)
+            val isForward = targetIdx >= initialIdx
+            if (isForward) {
+                androidx.compose.animation.slideOutHorizontally(
+                    animationSpec = androidx.compose.animation.core.tween(300),
+                    targetOffsetX = { -it / 3 }
+                ) + androidx.compose.animation.fadeOut(animationSpec = androidx.compose.animation.core.tween(300))
+            } else {
+                androidx.compose.animation.slideOutHorizontally(
+                    animationSpec = androidx.compose.animation.core.tween(300),
+                    targetOffsetX = { it / 3 }
+                ) + androidx.compose.animation.fadeOut(animationSpec = androidx.compose.animation.core.tween(300))
+            }
+        }
     ) {
         composable<Screen.Home> {
             HomeScreen()
@@ -56,5 +84,14 @@ fun AppNavigation(
         composable<Screen.Settings> {
             SettingsScreen()
         }
+    }
+}
+
+private fun getScreenIndex(route: String?): Int {
+    return when {
+        route?.contains("Home") == true -> 0
+        route?.contains("Downloads") == true -> 1
+        route?.contains("Settings") == true -> 2
+        else -> 0
     }
 }

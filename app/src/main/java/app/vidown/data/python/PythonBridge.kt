@@ -127,12 +127,31 @@ class PythonBridge {
         cookiesPath: String?,
         embedSubtitles: Boolean,
         subLangs: String,
-        ratelimit: Long?
+        ratelimit: Long?,
+        videoCodec: String = "any",
+        audioFormat: String = "mp3",
+        audioBitrate: String = "192",
+        filenameTemplate: String? = null
     ) {
         val py = Python.getInstance()
         val module = py.getModule("bridge")
         try {
-            module.callAttr("download", url, formatPreset, outputPath, ffmpegDir, callback, cookiesPath, embedSubtitles, subLangs, ratelimit)
+            module.callAttr(
+                "download",
+                url,
+                formatPreset,
+                outputPath,
+                ffmpegDir,
+                callback,
+                cookiesPath,
+                embedSubtitles,
+                subLangs,
+                ratelimit,
+                videoCodec,
+                audioFormat,
+                audioBitrate,
+                filenameTemplate
+            )
         } catch (e: PyException) {
             throw Exception(e.message ?: "Python execution error during download")
         }

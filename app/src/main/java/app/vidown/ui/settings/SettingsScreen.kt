@@ -79,6 +79,13 @@ fun SettingsScreen(
     val downloadSpeedLimit by viewModel.downloadSpeedLimit.collectAsStateWithLifecycle()
     val customDownloadDir by viewModel.customDownloadDir.collectAsStateWithLifecycle()
     val subtitleLangs by viewModel.subtitleLangs.collectAsStateWithLifecycle()
+    val wifiOnlyDownloads by viewModel.wifiOnlyDownloads.collectAsStateWithLifecycle()
+    val autoResumeReconnect by viewModel.autoResumeReconnect.collectAsStateWithLifecycle()
+    val autoResumeBoot by viewModel.autoResumeBoot.collectAsStateWithLifecycle()
+    val preferredVideoCodec by viewModel.preferredVideoCodec.collectAsStateWithLifecycle()
+    val preferredAudioFormat by viewModel.preferredAudioFormat.collectAsStateWithLifecycle()
+    val preferredAudioBitrate by viewModel.preferredAudioBitrate.collectAsStateWithLifecycle()
+    val filenameTemplate by viewModel.filenameTemplate.collectAsStateWithLifecycle()
     val pythonVersion by viewModel.pythonVersion.collectAsStateWithLifecycle()
     val ytdlVersion by viewModel.ytdlVersion.collectAsStateWithLifecycle()
     val updateStatus by viewModel.updateStatus.collectAsStateWithLifecycle()
@@ -95,6 +102,56 @@ fun SettingsScreen(
     var isThemeExpanded by remember { mutableStateOf(false) }
     var isConcurrentExpanded by remember { mutableStateOf(false) }
     var isSpeedLimitExpanded by remember { mutableStateOf(false) }
+    var isCodecExpanded by remember { mutableStateOf(false) }
+    var isAudioFormatExpanded by remember { mutableStateOf(false) }
+    var isAudioBitrateExpanded by remember { mutableStateOf(false) }
+    var isTemplateExpanded by remember { mutableStateOf(false) }
+
+    val codecRotationAngle by animateFloatAsState(
+        targetValue = if (isCodecExpanded) 180f else 0f,
+        label = "CodecArrowRotation"
+    )
+    val audioFormatRotationAngle by animateFloatAsState(
+        targetValue = if (isAudioFormatExpanded) 180f else 0f,
+        label = "AudioFormatArrowRotation"
+    )
+    val audioBitrateRotationAngle by animateFloatAsState(
+        targetValue = if (isAudioBitrateExpanded) 180f else 0f,
+        label = "AudioBitrateArrowRotation"
+    )
+    val templateRotationAngle by animateFloatAsState(
+        targetValue = if (isTemplateExpanded) 180f else 0f,
+        label = "TemplateArrowRotation"
+    )
+
+    val codecOptions = mapOf(
+        "any" to "Any (Best Quality)",
+        "h264" to "H.264 (Maximum Compatibility)",
+        "vp9" to "VP9 (Balanced)",
+        "av1" to "AV1 (Highest Compression)"
+    )
+
+    val audioFormatOptions = mapOf(
+        "mp3" to "MP3",
+        "m4a" to "M4A",
+        "aac" to "AAC",
+        "opus" to "OPUS",
+        "flac" to "FLAC"
+    )
+
+    val audioBitrateOptions = mapOf(
+        "320" to "320 kbps",
+        "256" to "256 kbps",
+        "192" to "192 kbps",
+        "128" to "128 kbps"
+    )
+
+    val templateOptions = mapOf(
+        "%(title)s.%(ext)s" to "Title Only",
+        "%(uploader)s - %(title)s.%(ext)s" to "Title + Channel / Uploader",
+        "%(upload_date)s - %(title)s.%(ext)s" to "Upload Date + Title",
+        "%(title)s [%(id)s].%(ext)s" to "Title + Video ID"
+    )
 
     val qualityRotationAngle by animateFloatAsState(
         targetValue = if (isQualityExpanded) 180f else 0f,
@@ -772,6 +829,488 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(28.dp))
 
+        SectionLabel("Network & Background Reliability")
+        Spacer(modifier = Modifier.height(10.dp))
+
+        ElevatedCard(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.extraLarge,
+            colors = CardDefaults.elevatedCardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+        ) {
+            ListItem(
+                headlineContent = {
+                    Text(
+                        text = "Download over Wi-Fi Only",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                },
+                supportingContent = {
+                    Text(
+                        text = "Pause active downloads when connected to cellular data",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                },
+                leadingContent = {
+                    Icon(
+                        imageVector = Icons.Default.SettingsSuggest,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp)
+                    )
+                },
+                trailingContent = {
+                    Switch(
+                        checked = wifiOnlyDownloads,
+                        onCheckedChange = { viewModel.updateWifiOnlyDownloads(it) }
+                    )
+                },
+                colors = ListItemDefaults.colors(
+                    containerColor = Color.Transparent,
+                    headlineColor = MaterialTheme.colorScheme.onSurface,
+                    leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            )
+
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            )
+
+            ListItem(
+                headlineContent = {
+                    Text(
+                        text = "Auto-Resume on Reconnect",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                },
+                supportingContent = {
+                    Text(
+                        text = "Automatically resume downloads when network connection is restored",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                },
+                leadingContent = {
+                    Icon(
+                        imageVector = Icons.Default.RestartAlt,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp)
+                    )
+                },
+                trailingContent = {
+                    Switch(
+                        checked = autoResumeReconnect,
+                        onCheckedChange = { viewModel.updateAutoResumeReconnect(it) }
+                    )
+                },
+                colors = ListItemDefaults.colors(
+                    containerColor = Color.Transparent,
+                    headlineColor = MaterialTheme.colorScheme.onSurface,
+                    leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            )
+
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            )
+
+            ListItem(
+                headlineContent = {
+                    Text(
+                        text = "Auto-Resume on Device Startup",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                },
+                supportingContent = {
+                    Text(
+                        text = "Resume pending download queue after device reboots",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                },
+                leadingContent = {
+                    Icon(
+                        imageVector = Icons.Default.SystemUpdate,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp)
+                    )
+                },
+                trailingContent = {
+                    Switch(
+                        checked = autoResumeBoot,
+                        onCheckedChange = { viewModel.updateAutoResumeBoot(it) }
+                    )
+                },
+                colors = ListItemDefaults.colors(
+                    containerColor = Color.Transparent,
+                    headlineColor = MaterialTheme.colorScheme.onSurface,
+                    leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            )
+        }
+
+        Spacer(modifier = Modifier.height(28.dp))
+
+        SectionLabel("Media & Format Options")
+        Spacer(modifier = Modifier.height(10.dp))
+
+        ElevatedCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateContentSize(),
+            shape = MaterialTheme.shapes.extraLarge,
+            colors = CardDefaults.elevatedCardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+        ) {
+            ListItem(
+                headlineContent = {
+                    Text(
+                        text = "Preferred Video Codec",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                },
+                supportingContent = {
+                    Text(
+                        text = codecOptions[preferredVideoCodec] ?: "Any (Best Quality)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                },
+                leadingContent = {
+                    Icon(
+                        imageVector = Icons.Default.SettingsSuggest,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp)
+                    )
+                },
+                trailingContent = {
+                    Icon(
+                        imageVector = Icons.Default.ArrowDropDown,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .rotate(codecRotationAngle)
+                            .size(24.dp)
+                    )
+                },
+                colors = ListItemDefaults.colors(
+                    containerColor = Color.Transparent,
+                    headlineColor = MaterialTheme.colorScheme.onSurface,
+                    leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    trailingIconColor = MaterialTheme.colorScheme.outline
+                ),
+                modifier = Modifier.clickable { isCodecExpanded = !isCodecExpanded }
+            )
+
+            if (isCodecExpanded) {
+                Spacer(
+                    modifier = Modifier
+                        .height(1.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant)
+                )
+
+                codecOptions.forEach { (key, label) ->
+                    val isSelected = key == preferredVideoCodec
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        },
+                        leadingContent = {
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = {
+                                    viewModel.updatePreferredVideoCodec(key)
+                                    isCodecExpanded = false
+                                }
+                            )
+                        },
+                        colors = ListItemDefaults.colors(
+                            containerColor = Color.Transparent,
+                            headlineColor = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        modifier = Modifier.clickable {
+                            viewModel.updatePreferredVideoCodec(key)
+                            isCodecExpanded = false
+                        }
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            )
+
+            ListItem(
+                headlineContent = {
+                    Text(
+                        text = "Preferred Audio Format",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                },
+                supportingContent = {
+                    Text(
+                        text = audioFormatOptions[preferredAudioFormat] ?: "MP3",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                },
+                leadingContent = {
+                    Icon(
+                        imageVector = Icons.Default.Subtitles,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp)
+                    )
+                },
+                trailingContent = {
+                    Icon(
+                        imageVector = Icons.Default.ArrowDropDown,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .rotate(audioFormatRotationAngle)
+                            .size(24.dp)
+                    )
+                },
+                colors = ListItemDefaults.colors(
+                    containerColor = Color.Transparent,
+                    headlineColor = MaterialTheme.colorScheme.onSurface,
+                    leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    trailingIconColor = MaterialTheme.colorScheme.outline
+                ),
+                modifier = Modifier.clickable { isAudioFormatExpanded = !isAudioFormatExpanded }
+            )
+
+            if (isAudioFormatExpanded) {
+                Spacer(
+                    modifier = Modifier
+                        .height(1.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant)
+                )
+
+                audioFormatOptions.forEach { (key, label) ->
+                    val isSelected = key == preferredAudioFormat
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        },
+                        leadingContent = {
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = {
+                                    viewModel.updatePreferredAudioFormat(key)
+                                    isAudioFormatExpanded = false
+                                }
+                            )
+                        },
+                        colors = ListItemDefaults.colors(
+                            containerColor = Color.Transparent,
+                            headlineColor = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        modifier = Modifier.clickable {
+                            viewModel.updatePreferredAudioFormat(key)
+                            isAudioFormatExpanded = false
+                        }
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            )
+
+            ListItem(
+                headlineContent = {
+                    Text(
+                        text = "Preferred Audio Bitrate",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                },
+                supportingContent = {
+                    Text(
+                        text = audioBitrateOptions[preferredAudioBitrate] ?: "192 kbps",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                },
+                leadingContent = {
+                    Icon(
+                        imageVector = Icons.Default.SettingsSuggest,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp)
+                    )
+                },
+                trailingContent = {
+                    Icon(
+                        imageVector = Icons.Default.ArrowDropDown,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .rotate(audioBitrateRotationAngle)
+                            .size(24.dp)
+                    )
+                },
+                colors = ListItemDefaults.colors(
+                    containerColor = Color.Transparent,
+                    headlineColor = MaterialTheme.colorScheme.onSurface,
+                    leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    trailingIconColor = MaterialTheme.colorScheme.outline
+                ),
+                modifier = Modifier.clickable { isAudioBitrateExpanded = !isAudioBitrateExpanded }
+            )
+
+            if (isAudioBitrateExpanded) {
+                Spacer(
+                    modifier = Modifier
+                        .height(1.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant)
+                )
+
+                audioBitrateOptions.forEach { (key, label) ->
+                    val isSelected = key == preferredAudioBitrate
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        },
+                        leadingContent = {
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = {
+                                    viewModel.updatePreferredAudioBitrate(key)
+                                    isAudioBitrateExpanded = false
+                                }
+                            )
+                        },
+                        colors = ListItemDefaults.colors(
+                            containerColor = Color.Transparent,
+                            headlineColor = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        modifier = Modifier.clickable {
+                            viewModel.updatePreferredAudioBitrate(key)
+                            isAudioBitrateExpanded = false
+                        }
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            )
+
+            ListItem(
+                headlineContent = {
+                    Text(
+                        text = "Filename Template",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                },
+                supportingContent = {
+                    Text(
+                        text = templateOptions[filenameTemplate] ?: filenameTemplate,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                },
+                leadingContent = {
+                    Icon(
+                        imageVector = Icons.Default.FolderOpen,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp)
+                    )
+                },
+                trailingContent = {
+                    Icon(
+                        imageVector = Icons.Default.ArrowDropDown,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .rotate(templateRotationAngle)
+                            .size(24.dp)
+                    )
+                },
+                colors = ListItemDefaults.colors(
+                    containerColor = Color.Transparent,
+                    headlineColor = MaterialTheme.colorScheme.onSurface,
+                    leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    trailingIconColor = MaterialTheme.colorScheme.outline
+                ),
+                modifier = Modifier.clickable { isTemplateExpanded = !isTemplateExpanded }
+            )
+
+            if (isTemplateExpanded) {
+                Spacer(
+                    modifier = Modifier
+                        .height(1.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant)
+                )
+
+                templateOptions.forEach { (key, label) ->
+                    val isSelected = key == filenameTemplate
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        },
+                        leadingContent = {
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = {
+                                    viewModel.updateFilenameTemplate(key)
+                                    isTemplateExpanded = false
+                                }
+                            )
+                        },
+                        colors = ListItemDefaults.colors(
+                            containerColor = Color.Transparent,
+                            headlineColor = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        modifier = Modifier.clickable {
+                            viewModel.updateFilenameTemplate(key)
+                            isTemplateExpanded = false
+                        }
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+        }
+
+        Spacer(modifier = Modifier.height(28.dp))
+
         SectionLabel("Site Accounts")
         Spacer(modifier = Modifier.height(10.dp))
 
@@ -1187,7 +1726,7 @@ fun SubtitleLangsDialog(
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+fun SectionLabel(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelMedium,

@@ -49,6 +49,8 @@ fun BottomNavBar(
         NavItem("Settings", Icons.Filled.Settings, Icons.Outlined.Settings, Screen.Settings)
     )
 
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+
     NavigationBar(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -74,6 +76,7 @@ fun BottomNavBar(
                 selected = isSelected,
                 onClick = {
                     if (!isSelected) {
+                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                         navController.navigate(item.destination) {
                             popUpTo(navController.graph.startDestinationId) {
                                 saveState = true

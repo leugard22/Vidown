@@ -61,6 +61,7 @@ class DownloadService : Service() {
     private var isRunning = false
     private lateinit var storageHelper: StorageHelper
     private lateinit var ffmpegExtractor: FfmpegExtractor
+    private lateinit var networkMonitor: NetworkMonitor
 
     private val activeJobs = ConcurrentHashMap<Long, Job>()
     private val activeProgress = ConcurrentHashMap<Long, TaskProgressInfo>()
@@ -79,8 +80,49 @@ class DownloadService : Service() {
         super.onCreate()
         storageHelper = StorageHelper(this)
         ffmpegExtractor = FfmpegExtractor(this)
+        networkMonitor = NetworkMonitor(this).apply { startMonitoring() }
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, createNotification("Starting downloader...", 0))
+
+        observeNetworkChanges()
+    }
+
+    private fun observeNetworkChanges() {
+        serviceScope.launch {
+            networkMonitor.networkState.collect { state ->
+                launch {
+                    val wifiOnly = dataStore.data.map { preferences ->
+                        preferences[booleanPreferencesKey("wifi_only_downloads")] ?: false
+                    }.first()
+
+                    val isNetworkSuitable = when (state) {
+                        is NetworkState.Disconnected -> false
+                        is NetworkState.Connected -> if (wifiOnly) !state.isMetered else true
+                    }
+
+                    if (!isNetworkSuitable) {
+                        downloadDao.pauseOrphanedDownloads()
+                    } else {
+                        val autoResumeReconnect = dataStore.data.map { preferences ->
+                            preferences[booleanPreferencesKey("auto_resume_reconnect")] ?: true
+                        }.first()
+
+                        if (autoResumeReconnect) {
+                            val activeList = downloadDao.getActiveDownloads().first()
+                            val pausedTasks = activeList.filter { it.status == DownloadStatus.PAUSED }
+
+                            pausedTasks.forEach { task ->
+                                downloadDao.updateDownload(task.copy(status = DownloadStatus.QUEUED))
+                            }
+
+                            if (pausedTasks.isNotEmpty()) {
+                                processQueue()
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -222,6 +264,18 @@ class DownloadService : Service() {
                 "5m" -> 5242880L
                 else -> null
             }
+            val videoCodec = dataStore.data.map { preferences ->
+                preferences[stringPreferencesKey("preferred_video_codec")] ?: "any"
+            }.first()
+            val audioFormat = dataStore.data.map { preferences ->
+                preferences[stringPreferencesKey("preferred_audio_format")] ?: "mp3"
+            }.first()
+            val audioBitrate = dataStore.data.map { preferences ->
+                preferences[stringPreferencesKey("preferred_audio_bitrate")] ?: "192"
+            }.first()
+            val filenameTemplate = dataStore.data.map { preferences ->
+                preferences[stringPreferencesKey("filename_template")] ?: "%(title)s.%(ext)s"
+            }.first()
             val cookiesPath = CookieHelper.getCombinedCookiesPath(this)
 
             try {
@@ -235,7 +289,11 @@ class DownloadService : Service() {
                         cookiesPath = cookiesPath,
                         embedSubtitles = embedSubtitles,
                         subLangs = subLangs,
-                        ratelimit = ratelimit
+                        ratelimit = ratelimit,
+                        videoCodec = videoCodec,
+                        audioFormat = audioFormat,
+                        audioBitrate = audioBitrate,
+                        filenameTemplate = filenameTemplate
                     )
                 }
 
@@ -542,6 +600,9 @@ class DownloadService : Service() {
     }
 
     override fun onDestroy() {
+        try {
+            networkMonitor.stopMonitoring()
+        } catch (ignored: Exception) {}
         try {
             kotlinx.coroutines.runBlocking {
                 downloadDao.pauseOrphanedDownloads()

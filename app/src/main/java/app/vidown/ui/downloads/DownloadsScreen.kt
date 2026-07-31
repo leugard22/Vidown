@@ -5,6 +5,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -258,10 +260,29 @@ fun DownloadCard(
     onResume: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val handleHaptic = { action: () -> Unit ->
+        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+        action()
+    }
+
     val isActive = item.status in listOf(DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING, DownloadStatus.MERGING, DownloadStatus.PAUSED)
 
+    val infiniteTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "CardPulse")
+    val pulseAlpha by infiniteTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = if (item.status == DownloadStatus.DOWNLOADING) 0.85f else 1f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(800, easing = androidx.compose.animation.core.LinearEasing),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+        ),
+        label = "PulseAlpha"
+    )
+
     Card(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .scale(if (item.status == DownloadStatus.DOWNLOADING) pulseAlpha else 1f),
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
@@ -341,7 +362,7 @@ fun DownloadCard(
                     ) {
                         if (item.status == DownloadStatus.PAUSED) {
                             FilledTonalIconButton(
-                                onClick = onResume,
+                                onClick = { handleHaptic(onResume) },
                                 colors = IconButtonDefaults.filledTonalIconButtonColors(
                                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                                     contentColor = MaterialTheme.colorScheme.primary
@@ -356,7 +377,7 @@ fun DownloadCard(
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             FilledTonalIconButton(
-                                onClick = onCancel,
+                                onClick = { handleHaptic(onCancel) },
                                 colors = IconButtonDefaults.filledTonalIconButtonColors(
                                     containerColor = MaterialTheme.colorScheme.errorContainer,
                                     contentColor = MaterialTheme.colorScheme.error
@@ -371,7 +392,7 @@ fun DownloadCard(
                             }
                         } else if (item.status in listOf(DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING, DownloadStatus.MERGING)) {
                             FilledTonalIconButton(
-                                onClick = onPause,
+                                onClick = { handleHaptic(onPause) },
                                 colors = IconButtonDefaults.filledTonalIconButtonColors(
                                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer
@@ -386,7 +407,7 @@ fun DownloadCard(
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             FilledTonalIconButton(
-                                onClick = onCancel,
+                                onClick = { handleHaptic(onCancel) },
                                 colors = IconButtonDefaults.filledTonalIconButtonColors(
                                     containerColor = MaterialTheme.colorScheme.errorContainer,
                                     contentColor = MaterialTheme.colorScheme.error
@@ -399,9 +420,9 @@ fun DownloadCard(
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
-                        } else {
+                        } else if (item.status == DownloadStatus.FAILED || item.status == DownloadStatus.CANCELLED) {
                             FilledTonalIconButton(
-                                onClick = onRetry,
+                                onClick = { handleHaptic(onRetry) },
                                 colors = IconButtonDefaults.filledTonalIconButtonColors(
                                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                                     contentColor = MaterialTheme.colorScheme.primary
@@ -411,6 +432,21 @@ fun DownloadCard(
                                 Icon(
                                     imageVector = Icons.Default.Refresh,
                                     contentDescription = "Retry",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            FilledTonalIconButton(
+                                onClick = { handleHaptic(onDelete) },
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    contentColor = MaterialTheme.colorScheme.error
+                                ),
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = "Delete",
                                     modifier = Modifier.size(16.dp)
                                 )
                             }

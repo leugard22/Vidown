@@ -44,6 +44,13 @@ class SettingsViewModel @Inject constructor(
     private val customDownloadDirKey = stringPreferencesKey("custom_download_dir")
     private val subtitleLangsKey = stringPreferencesKey("subtitle_langs")
     private val downloadSpeedLimitKey = stringPreferencesKey("download_speed_limit")
+    private val wifiOnlyKey = booleanPreferencesKey("wifi_only_downloads")
+    private val autoResumeReconnectKey = booleanPreferencesKey("auto_resume_reconnect")
+    private val autoResumeBootKey = booleanPreferencesKey("auto_resume_boot")
+    private val preferredVideoCodecKey = stringPreferencesKey("preferred_video_codec")
+    private val preferredAudioFormatKey = stringPreferencesKey("preferred_audio_format")
+    private val preferredAudioBitrateKey = stringPreferencesKey("preferred_audio_bitrate")
+    private val filenameTemplateKey = stringPreferencesKey("filename_template")
 
     val defaultQuality: StateFlow<String> = dataStore.data.map { preferences ->
         preferences[defaultQualityKey] ?: "best"
@@ -117,6 +124,62 @@ class SettingsViewModel @Inject constructor(
         initialValue = null
     )
 
+    val wifiOnlyDownloads: StateFlow<Boolean> = dataStore.data.map { preferences ->
+        preferences[wifiOnlyKey] ?: false
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
+    val autoResumeReconnect: StateFlow<Boolean> = dataStore.data.map { preferences ->
+        preferences[autoResumeReconnectKey] ?: true
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = true
+    )
+
+    val autoResumeBoot: StateFlow<Boolean> = dataStore.data.map { preferences ->
+        preferences[autoResumeBootKey] ?: true
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = true
+    )
+
+    val preferredVideoCodec: StateFlow<String> = dataStore.data.map { preferences ->
+        preferences[preferredVideoCodecKey] ?: "any"
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = "any"
+    )
+
+    val preferredAudioFormat: StateFlow<String> = dataStore.data.map { preferences ->
+        preferences[preferredAudioFormatKey] ?: "mp3"
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = "mp3"
+    )
+
+    val preferredAudioBitrate: StateFlow<String> = dataStore.data.map { preferences ->
+        preferences[preferredAudioBitrateKey] ?: "192"
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = "192"
+    )
+
+    val filenameTemplate: StateFlow<String> = dataStore.data.map { preferences ->
+        preferences[filenameTemplateKey] ?: "%(title)s.%(ext)s"
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = "%(title)s.%(ext)s"
+    )
+
     private val _youtubeLoggedIn = MutableStateFlow(false)
     val youtubeLoggedIn = _youtubeLoggedIn.asStateFlow()
 
@@ -182,6 +245,62 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             dataStore.edit { preferences ->
                 preferences[colorAccentKey] = accent
+            }
+        }
+    }
+
+    fun updateWifiOnlyDownloads(enabled: Boolean) {
+        viewModelScope.launch {
+            dataStore.edit { preferences ->
+                preferences[wifiOnlyKey] = enabled
+            }
+        }
+    }
+
+    fun updateAutoResumeReconnect(enabled: Boolean) {
+        viewModelScope.launch {
+            dataStore.edit { preferences ->
+                preferences[autoResumeReconnectKey] = enabled
+            }
+        }
+    }
+
+    fun updateAutoResumeBoot(enabled: Boolean) {
+        viewModelScope.launch {
+            dataStore.edit { preferences ->
+                preferences[autoResumeBootKey] = enabled
+            }
+        }
+    }
+
+    fun updatePreferredVideoCodec(codec: String) {
+        viewModelScope.launch {
+            dataStore.edit { preferences ->
+                preferences[preferredVideoCodecKey] = codec
+            }
+        }
+    }
+
+    fun updatePreferredAudioFormat(format: String) {
+        viewModelScope.launch {
+            dataStore.edit { preferences ->
+                preferences[preferredAudioFormatKey] = format
+            }
+        }
+    }
+
+    fun updatePreferredAudioBitrate(bitrate: String) {
+        viewModelScope.launch {
+            dataStore.edit { preferences ->
+                preferences[preferredAudioBitrateKey] = bitrate
+            }
+        }
+    }
+
+    fun updateFilenameTemplate(template: String) {
+        viewModelScope.launch {
+            dataStore.edit { preferences ->
+                preferences[filenameTemplateKey] = template
             }
         }
     }
