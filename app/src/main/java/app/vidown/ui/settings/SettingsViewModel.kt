@@ -192,6 +192,12 @@ class SettingsViewModel @Inject constructor(
     private val _tiktokLoggedIn = MutableStateFlow(false)
     val tiktokLoggedIn = _tiktokLoggedIn.asStateFlow()
 
+    private val _totalCookieCount = MutableStateFlow(0)
+    val totalCookieCount = _totalCookieCount.asStateFlow()
+
+    private val _customCookieCount = MutableStateFlow(0)
+    val customCookieCount = _customCookieCount.asStateFlow()
+
     private val _pythonVersion = MutableStateFlow("...")
     val pythonVersion = _pythonVersion.asStateFlow()
 
@@ -310,6 +316,29 @@ class SettingsViewModel @Inject constructor(
         _instagramLoggedIn.value = CookieHelper.hasCookies(context, "instagram")
         _twitterLoggedIn.value = CookieHelper.hasCookies(context, "twitter")
         _tiktokLoggedIn.value = CookieHelper.hasCookies(context, "tiktok")
+        _totalCookieCount.value = CookieHelper.getTotalCookieCount(context)
+        _customCookieCount.value = CookieHelper.getCustomCookieCount(context)
+    }
+
+    fun importCustomCookiesText(rawText: String): Int {
+        val count = CookieHelper.importCustomNetscapeCookies(context, rawText)
+        checkLoginStatus()
+        return count
+    }
+
+    fun importCustomCookiesUri(uri: android.net.Uri): Int {
+        return try {
+            val inputStream = context.contentResolver.openInputStream(uri)
+            val rawText = inputStream?.bufferedReader()?.use { it.readText() } ?: ""
+            importCustomCookiesText(rawText)
+        } catch (e: Exception) {
+            0
+        }
+    }
+
+    fun clearAllCookies() {
+        CookieHelper.clearAllCookies(context)
+        checkLoginStatus()
     }
 
     fun logoutSite(siteName: String) {

@@ -11,7 +11,10 @@ sealed interface HomeUiState {
     data class PlaylistSuccess(
         val playlistInfo: PlaylistInfo,
         val selectedPreset: String,
-        val selectedEntries: Set<String>
+        val selectedEntries: Set<String>,
+        val searchQuery: String = "",
+        val subfolderEnabled: Boolean = true,
+        val customSubfolderName: String = ""
     ) : HomeUiState
     data class Error(val message: String) : HomeUiState
 }

@@ -451,6 +451,9 @@ fun HomeScreen(
                         onPresetSelected = { viewModel.selectPlaylistPreset(it) },
                         onToggleEntry = { viewModel.togglePlaylistEntry(it) },
                         onToggleAll = { viewModel.toggleAllPlaylistEntries(it) },
+                        onSearchQueryChange = { viewModel.updatePlaylistSearchQuery(it) },
+                        onApplyRange = { from, to -> viewModel.applyPlaylistRange(from, to) },
+                        onSubfolderToggle = { enabled, name -> viewModel.updateSubfolderSettings(enabled, name) },
                         onDownload = { viewModel.startPlaylistDownload() }
                     )
                 }
@@ -502,6 +505,9 @@ fun PlaylistCard(
     onPresetSelected: (String) -> Unit,
     onToggleEntry: (String) -> Unit,
     onToggleAll: (Boolean) -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onApplyRange: (Int, Int) -> Unit,
+    onSubfolderToggle: (Boolean, String) -> Unit,
     onDownload: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -618,7 +624,69 @@ fun PlaylistCard(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            val allSelected = state.selectedEntries.size == state.playlistInfo.entries.size
+            var fromRangeText by remember { mutableStateOf("1") }
+            var toRangeText by remember { mutableStateOf(state.playlistInfo.entries.size.toString()) }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = fromRangeText,
+                    onValueChange = { fromRangeText = it },
+                    label = { Text("From") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(10.dp)
+                )
+
+                OutlinedTextField(
+                    value = toRangeText,
+                    onValueChange = { toRangeText = it },
+                    label = { Text("To") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(10.dp)
+                )
+
+                Button(
+                    onClick = {
+                        val from = fromRangeText.toIntOrNull() ?: 1
+                        val to = toRangeText.toIntOrNull() ?: state.playlistInfo.entries.size
+                        onApplyRange(from, to)
+                    },
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text("Apply Range")
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            OutlinedTextField(
+                value = state.searchQuery,
+                onValueChange = onSearchQueryChange,
+                label = { Text("Search Tracks") },
+                placeholder = { Text("Filter title or URL...") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp)
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            val filteredEntries = remember(state.playlistInfo.entries, state.searchQuery) {
+                if (state.searchQuery.isBlank()) {
+                    state.playlistInfo.entries
+                } else {
+                    state.playlistInfo.entries.filter {
+                        it.title.contains(state.searchQuery, ignoreCase = true) || it.url.contains(state.searchQuery, ignoreCase = true)
+                    }
+                }
+            }
+
+            val allSelected = filteredEntries.isNotEmpty() && filteredEntries.all { state.selectedEntries.contains(it.url) }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -661,7 +729,7 @@ fun PlaylistCard(
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(vertical = 4.dp)
                 ) {
-                    items(state.playlistInfo.entries, key = { it.url }) { entry ->
+                    items(filteredEntries, key = { it.url }) { entry ->
                         val isSelected = state.selectedEntries.contains(entry.url)
                         Row(
                             modifier = Modifier

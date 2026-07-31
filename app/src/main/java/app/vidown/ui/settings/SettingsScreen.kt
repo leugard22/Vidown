@@ -97,6 +97,20 @@ fun SettingsScreen(
     val instagramLoggedIn by viewModel.instagramLoggedIn.collectAsStateWithLifecycle()
     val twitterLoggedIn by viewModel.twitterLoggedIn.collectAsStateWithLifecycle()
     val tiktokLoggedIn by viewModel.tiktokLoggedIn.collectAsStateWithLifecycle()
+    val totalCookieCount by viewModel.totalCookieCount.collectAsStateWithLifecycle()
+    val customCookieCount by viewModel.customCookieCount.collectAsStateWithLifecycle()
+
+    var showPasteCookieDialog by remember { mutableStateOf(false) }
+    var showClearCookiesDialog by remember { mutableStateOf(false) }
+    var pasteCookieText by remember { mutableStateOf("") }
+
+    val cookieFilePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importCustomCookiesUri(uri)
+        }
+    }
 
     var isQualityExpanded by remember { mutableStateOf(false) }
     var isThemeExpanded by remember { mutableStateOf(false) }
@@ -1376,6 +1390,115 @@ fun SettingsScreen(
                         modifier = Modifier.padding(horizontal = 16.dp),
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(28.dp))
+
+        SectionLabel("Cookie Management")
+        Spacer(modifier = Modifier.height(10.dp))
+
+        ElevatedCard(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.extraLarge,
+            colors = CardDefaults.elevatedCardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+        ) {
+            ListItem(
+                headlineContent = {
+                    Text(
+                        text = "Active Netscape Cookies",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                },
+                supportingContent = {
+                    Text(
+                        text = if (totalCookieCount > 0) "$totalCookieCount active cookie rules ($customCookieCount custom)" else "No custom cookies loaded",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                },
+                leadingContent = {
+                    Icon(
+                        imageVector = Icons.Default.Subtitles,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp)
+                    )
+                },
+                trailingContent = {
+                    Text(
+                        text = if (totalCookieCount > 0) "Active" else "Inactive",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (totalCookieCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                },
+                colors = ListItemDefaults.colors(
+                    containerColor = Color.Transparent,
+                    headlineColor = MaterialTheme.colorScheme.onSurface,
+                    leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            )
+
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = { cookieFilePickerLauncher.launch("*/*") },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Import File", maxLines = 1)
+                }
+
+                Button(
+                    onClick = { showPasteCookieDialog = true },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Paste Text", maxLines = 1)
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TextButton(
+                    onClick = {
+                        val cookieText = app.vidown.data.python.CookieHelper.exportCookiesText(context)
+                        if (!cookieText.isNullOrBlank()) {
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, cookieText)
+                                putExtra(Intent.EXTRA_TITLE, "cookies.txt")
+                            }
+                            context.startActivity(Intent.createChooser(shareIntent, "Export cookies.txt"))
+                        }
+                    },
+                    enabled = totalCookieCount > 0,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Export", maxLines = 1)
+                }
+
+                TextButton(
+                    onClick = { showClearCookiesDialog = true },
+                    enabled = totalCookieCount > 0,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Clear All", maxLines = 1)
                 }
             }
         }

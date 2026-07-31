@@ -67,6 +67,7 @@ class DownloadService : Service() {
     private val activeProgress = ConcurrentHashMap<Long, TaskProgressInfo>()
 
     private data class TaskProgressInfo(
+        val id: Long,
         val title: String,
         val percent: Int,
         val status: DownloadStatus,
@@ -401,6 +402,7 @@ class DownloadService : Service() {
         eta: Long = 0L
     ) {
         activeProgress[id] = TaskProgressInfo(
+            id = id,
             title = title,
             percent = percent,
             status = status,
@@ -435,7 +437,12 @@ class DownloadService : Service() {
                         "Downloading: ${singleTask.percent}%$sizeStr$speedStr$etaStr"
                     }
                 }
-                updateNotification("${singleTask.title}\n$label", singleTask.percent)
+                updateNotification(
+                    content = "${singleTask.title}\n$label",
+                    progress = singleTask.percent,
+                    singleTaskId = singleTask.id,
+                    isSinglePaused = (singleTask.status == DownloadStatus.PAUSED)
+                )
             } else {
                 updateNotification("Downloading...", 0)
             }
@@ -454,7 +461,11 @@ class DownloadService : Service() {
                     "${it.title.take(12)}...: ${it.percent}%$speedStr"
                 }
             }
-            updateNotification("Downloading $activeCount items ($avgPercent%)\n$summary", avgPercent)
+            updateNotification(
+                content = "Downloading $activeCount items ($avgPercent%)\n$summary",
+                progress = avgPercent,
+                isMulti = true
+            )
         }
     }
 
@@ -479,19 +490,32 @@ class DownloadService : Service() {
         }
     }
 
-    private fun updateNotification(content: String, progress: Int) {
+    private fun updateNotification(
+        content: String,
+        progress: Int,
+        singleTaskId: Long? = null,
+        isSinglePaused: Boolean = false,
+        isMulti: Boolean = false
+    ) {
         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.notify(NOTIFICATION_ID, createNotification(content, progress))
+        notificationManager.notify(NOTIFICATION_ID, createNotification(content, progress, singleTaskId, isSinglePaused, isMulti))
     }
 
-    private fun createNotification(content: String, progress: Int): Notification {
+    private fun createNotification(
+        content: String,
+        progress: Int,
+        singleTaskId: Long? = null,
+        isSinglePaused: Boolean = false,
+        isMulti: Boolean = false
+    ): Notification {
         val pendingIntent = PendingIntent.getActivity(
             this, 0,
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE
         )
 
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val channelId = if (isMulti) CONTROL_CHANNEL_ID else CHANNEL_ID
+        val builder = NotificationCompat.Builder(this, channelId)
             .setContentTitle("Vidown Downloader")
             .setContentText(content)
             .setSmallIcon(android.R.drawable.stat_sys_download)
@@ -499,13 +523,65 @@ class DownloadService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setProgress(100, progress, progress == 0 && isRunning)
             .setOngoing(true)
-            .build()
+
+        if (singleTaskId != null) {
+            if (isSinglePaused) {
+                val resumeIntent = Intent(this, NotificationActionReceiver::class.java).apply {
+                    action = "app.vidown.action.RESUME"
+                    putExtra("task_id", singleTaskId)
+                }
+                val resumePendingIntent = PendingIntent.getBroadcast(
+                    this, (singleTaskId * 10 + 1).toInt(), resumeIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                builder.addAction(android.R.drawable.ic_media_play, "Resume", resumePendingIntent)
+            } else {
+                val pauseIntent = Intent(this, NotificationActionReceiver::class.java).apply {
+                    action = "app.vidown.action.PAUSE"
+                    putExtra("task_id", singleTaskId)
+                }
+                val pausePendingIntent = PendingIntent.getBroadcast(
+                    this, (singleTaskId * 10 + 2).toInt(), pauseIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                builder.addAction(android.R.drawable.ic_media_pause, "Pause", pausePendingIntent)
+            }
+
+            val cancelIntent = Intent(this, NotificationActionReceiver::class.java).apply {
+                action = "app.vidown.action.CANCEL"
+                putExtra("task_id", singleTaskId)
+            }
+            val cancelPendingIntent = PendingIntent.getBroadcast(
+                this, (singleTaskId * 10 + 3).toInt(), cancelIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Cancel", cancelPendingIntent)
+        } else if (isMulti) {
+            val pauseAllIntent = Intent(this, NotificationActionReceiver::class.java).apply {
+                action = "app.vidown.action.PAUSE_ALL"
+            }
+            val pauseAllPendingIntent = PendingIntent.getBroadcast(
+                this, 901, pauseAllIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(android.R.drawable.ic_media_pause, "Pause All", pauseAllPendingIntent)
+
+            val cancelAllIntent = Intent(this, NotificationActionReceiver::class.java).apply {
+                action = "app.vidown.action.CANCEL_ALL"
+            }
+            val cancelAllPendingIntent = PendingIntent.getBroadcast(
+                this, 902, cancelAllIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Cancel All", cancelAllPendingIntent)
+        }
+
+        return builder.build()
     }
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val serviceChannel = NotificationChannel(
                 CHANNEL_ID, "Download queue notifications",
+                NotificationManager.IMPORTANCE_LOW
+            )
+            val controlChannel = NotificationChannel(
+                CONTROL_CHANNEL_ID, "Download batch control notifications",
                 NotificationManager.IMPORTANCE_LOW
             )
             val statusChannel = NotificationChannel(
@@ -516,6 +592,7 @@ class DownloadService : Service() {
             }
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(serviceChannel)
+            manager.createNotificationChannel(controlChannel)
             manager.createNotificationChannel(statusChannel)
         }
     }
@@ -617,6 +694,7 @@ class DownloadService : Service() {
 
     companion object {
         private const val CHANNEL_ID = "download_channel"
+        private const val CONTROL_CHANNEL_ID = "download_control"
         private const val STATUS_CHANNEL_ID = "download_status"
         private const val NOTIFICATION_ID = 101
     }

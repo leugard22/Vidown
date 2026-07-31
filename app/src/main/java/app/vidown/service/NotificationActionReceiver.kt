@@ -12,6 +12,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import java.io.File
 import javax.inject.Inject
 
@@ -41,6 +42,27 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 if (taskId != -1L) {
                     retryDownload(context, taskId)
                 }
+            }
+            "app.vidown.action.PAUSE" -> {
+                if (taskId != -1L) {
+                    pauseDownload(context, taskId)
+                }
+            }
+            "app.vidown.action.RESUME" -> {
+                if (taskId != -1L) {
+                    resumeDownload(context, taskId)
+                }
+            }
+            "app.vidown.action.CANCEL" -> {
+                if (taskId != -1L) {
+                    cancelDownload(context, taskId)
+                }
+            }
+            "app.vidown.action.PAUSE_ALL" -> {
+                pauseAllDownloads(context)
+            }
+            "app.vidown.action.CANCEL_ALL" -> {
+                cancelAllDownloads(context)
             }
         }
     }
@@ -103,6 +125,52 @@ class NotificationActionReceiver : BroadcastReceiver() {
                     errorMessage = null
                 )
             )
+            val serviceIntent = Intent(context, DownloadService::class.java)
+            context.startService(serviceIntent)
+        }
+    }
+
+    private fun pauseDownload(context: Context, taskId: Long) {
+        CoroutineScope(Dispatchers.IO).launch {
+            val task = downloadDao.getDownloadById(taskId) ?: return@launch
+            downloadDao.updateDownload(task.copy(status = DownloadStatus.PAUSED))
+            val serviceIntent = Intent(context, DownloadService::class.java)
+            context.startService(serviceIntent)
+        }
+    }
+
+    private fun resumeDownload(context: Context, taskId: Long) {
+        CoroutineScope(Dispatchers.IO).launch {
+            val task = downloadDao.getDownloadById(taskId) ?: return@launch
+            downloadDao.updateDownload(task.copy(status = DownloadStatus.QUEUED))
+            val serviceIntent = Intent(context, DownloadService::class.java)
+            context.startService(serviceIntent)
+        }
+    }
+
+    private fun cancelDownload(context: Context, taskId: Long) {
+        CoroutineScope(Dispatchers.IO).launch {
+            val task = downloadDao.getDownloadById(taskId) ?: return@launch
+            downloadDao.updateDownload(task.copy(status = DownloadStatus.CANCELLED))
+            val serviceIntent = Intent(context, DownloadService::class.java)
+            context.startService(serviceIntent)
+        }
+    }
+
+    private fun pauseAllDownloads(context: Context) {
+        CoroutineScope(Dispatchers.IO).launch {
+            downloadDao.pauseAllActiveDownloads()
+            val serviceIntent = Intent(context, DownloadService::class.java)
+            context.startService(serviceIntent)
+        }
+    }
+
+    private fun cancelAllDownloads(context: Context) {
+        CoroutineScope(Dispatchers.IO).launch {
+            val activeList = downloadDao.getActiveDownloads().first()
+            activeList.forEach { task ->
+                downloadDao.updateDownload(task.copy(status = DownloadStatus.CANCELLED))
+            }
             val serviceIntent = Intent(context, DownloadService::class.java)
             context.startService(serviceIntent)
         }

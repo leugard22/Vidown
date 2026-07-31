@@ -112,6 +112,34 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    fun updatePlaylistSearchQuery(query: String) {
+        val currentState = _uiState.value
+        if (currentState is HomeUiState.PlaylistSuccess) {
+            _uiState.value = currentState.copy(searchQuery = query)
+        }
+    }
+
+    fun applyPlaylistRange(fromIndex: Int, toIndex: Int) {
+        val currentState = _uiState.value
+        if (currentState is HomeUiState.PlaylistSuccess) {
+            val entries = currentState.playlistInfo.entries
+            val total = entries.size
+            if (total == 0) return
+            val start = (fromIndex - 1).coerceIn(0, total - 1)
+            val end = (toIndex - 1).coerceIn(start, total - 1)
+
+            val rangeUrls = entries.subList(start, end + 1).map { it.url }.toSet()
+            _uiState.value = currentState.copy(selectedEntries = rangeUrls)
+        }
+    }
+
+    fun updateSubfolderSettings(enabled: Boolean, name: String) {
+        val currentState = _uiState.value
+        if (currentState is HomeUiState.PlaylistSuccess) {
+            _uiState.value = currentState.copy(subfolderEnabled = enabled, customSubfolderName = name)
+        }
+    }
+
     fun startDownload() {
         val currentState = _uiState.value
         if (currentState is HomeUiState.Success) {
