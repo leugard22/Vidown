@@ -29,6 +29,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import app.vidown.data.python.CookieHelper
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -77,6 +78,19 @@ class DownloadService : Service() {
         val etaSeconds: Long = 0L
     )
 
+    private data class ProgressEvent(
+        val taskId: Long,
+        val percent: Int,
+        val status: DownloadStatus,
+        val downloadedBytes: Long,
+        val totalBytes: Long,
+        val speedBytesPerSec: Long,
+        val etaSeconds: Long
+    )
+
+    private val progressChannel = Channel<ProgressEvent>(Channel.UNLIMITED)
+    private val activeTaskStates = ConcurrentHashMap<Long, DownloadStatus>()
+
     override fun onCreate() {
         super.onCreate()
         storageHelper = StorageHelper(this)
@@ -85,7 +99,35 @@ class DownloadService : Service() {
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, createNotification("Starting downloader...", 0))
 
+        startProgressConsumer()
         observeNetworkChanges()
+    }
+
+    private fun startProgressConsumer() {
+        serviceScope.launch {
+            val lastWriteTimes = HashMap<Long, Long>()
+            for (event in progressChannel) {
+                val now = System.currentTimeMillis()
+                val lastWrite = lastWriteTimes[event.taskId] ?: 0L
+                val isImmediate = event.status == DownloadStatus.MERGING || event.percent == 100
+                if (isImmediate || (now - lastWrite >= 250L)) {
+                    lastWriteTimes[event.taskId] = now
+                    val dbTask = downloadDao.getDownloadById(event.taskId)
+                    if (dbTask != null && dbTask.status != DownloadStatus.CANCELLED && dbTask.status != DownloadStatus.PAUSED) {
+                        downloadDao.updateDownload(
+                            dbTask.copy(
+                                status = event.status,
+                                progressPercent = event.percent,
+                                downloadedBytes = event.downloadedBytes,
+                                totalBytes = event.totalBytes,
+                                downloadSpeed = event.speedBytesPerSec,
+                                downloadEta = event.etaSeconds
+                            )
+                        )
+                    }
+                }
+            }
+        }
     }
 
     private fun observeNetworkChanges() {
@@ -129,6 +171,12 @@ class DownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         serviceScope.launch {
             downloadDao.pauseOrphanedDownloads()
+            val autoResumeBoot = dataStore.data.map { preferences ->
+                preferences[booleanPreferencesKey("auto_resume_boot")] ?: true
+            }.first()
+            if (autoResumeBoot) {
+                downloadDao.resumePausedDownloads()
+            }
             processQueue()
         }
         return START_STICKY
@@ -181,6 +229,15 @@ class DownloadService : Service() {
 
     private suspend fun runDownload(task: DownloadEntity) {
         val id = task.id
+        activeTaskStates[id] = DownloadStatus.DOWNLOADING
+        val statusObserverJob = serviceScope.launch {
+            downloadDao.observeDownloadById(id).collect { entity ->
+                if (entity != null) {
+                    activeTaskStates[id] = entity.status
+                }
+            }
+        }
+
         try {
             val currentTask = downloadDao.getDownloadById(id) ?: return
             if (currentTask.status == DownloadStatus.CANCELLED) return
@@ -206,38 +263,35 @@ class DownloadService : Service() {
                     speedBytesPerSec: Long,
                     etaSeconds: Long
                 ) {
-                    val dbTask = kotlinx.coroutines.runBlocking {
-                        downloadDao.getDownloadById(id)
-                    }
-                    if (dbTask == null || dbTask.status == DownloadStatus.CANCELLED) {
+                    val currentStatus = activeTaskStates[id] ?: DownloadStatus.DOWNLOADING
+                    if (currentStatus == DownloadStatus.CANCELLED) {
                         throw RuntimeException("CANCELLED")
                     }
-                    if (dbTask.status == DownloadStatus.PAUSED) {
+                    if (currentStatus == DownloadStatus.PAUSED) {
                         throw RuntimeException("PAUSED")
                     }
 
                     val resolvedStatus = when (status) {
                         "DOWNLOADING" -> DownloadStatus.DOWNLOADING
                         "MERGING" -> DownloadStatus.MERGING
-                        else -> dbTask.status
+                        else -> currentStatus
                     }
 
-                    kotlinx.coroutines.runBlocking {
-                        downloadDao.updateDownload(
-                            dbTask.copy(
-                                status = resolvedStatus,
-                                progressPercent = percent,
-                                downloadedBytes = downloadedBytes,
-                                totalBytes = totalBytes,
-                                downloadSpeed = speedBytesPerSec,
-                                downloadEta = etaSeconds
-                            )
+                    progressChannel.trySend(
+                        ProgressEvent(
+                            taskId = id,
+                            percent = percent,
+                            status = resolvedStatus,
+                            downloadedBytes = downloadedBytes,
+                            totalBytes = totalBytes,
+                            speedBytesPerSec = speedBytesPerSec,
+                            etaSeconds = etaSeconds
                         )
-                    }
+                    )
 
                     updateActiveProgress(
                         id = id,
-                        title = dbTask.title,
+                        title = currentTask.title,
                         percent = percent,
                         status = resolvedStatus,
                         downloaded = downloadedBytes,
@@ -386,6 +440,8 @@ class DownloadService : Service() {
                 }
             }
         } finally {
+            statusObserverJob.cancel()
+            activeTaskStates.remove(id)
             activeProgress.remove(id)
             activeJobs.remove(id)
         }

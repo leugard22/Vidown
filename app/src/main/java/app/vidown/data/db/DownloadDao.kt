@@ -44,4 +44,10 @@ interface DownloadDao {
 
     @Query("UPDATE downloads SET status = 'PAUSED' WHERE status IN ('QUEUED', 'DOWNLOADING', 'MERGING')")
     suspend fun pauseAllActiveDownloads()
+
+    @Query("UPDATE downloads SET status = 'QUEUED' WHERE status = 'PAUSED'")
+    suspend fun resumePausedDownloads()
+
+    @Query("SELECT COUNT(*) FROM downloads WHERE status IN ('QUEUED', 'DOWNLOADING', 'MERGING', 'PAUSED')")
+    suspend fun countPendingDownloads(): Int
 }

@@ -37,11 +37,7 @@ class BootReceiver : BroadcastReceiver() {
                 }.first()
 
                 if (autoResumeBoot) {
-                    val activeDownloads = downloadDao.getActiveDownloads().first()
-                    val hasPending = activeDownloads.any {
-                        it.status == app.vidown.data.model.DownloadStatus.QUEUED ||
-                        it.status == app.vidown.data.model.DownloadStatus.PAUSED
-                    }
+                    val hasPending = downloadDao.countPendingDownloads() > 0
 
                     if (hasPending) {
                         val serviceIntent = Intent(context, DownloadService::class.java)
