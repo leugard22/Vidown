@@ -4,9 +4,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -14,10 +14,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
 import app.vidown.navigation.AppNavigation
 import app.vidown.navigation.BottomNavBar
+import app.vidown.ui.settings.SettingsViewModel
 import app.vidown.ui.theme.Theme
 import dagger.hilt.android.AndroidEntryPoint
-import androidx.compose.runtime.LaunchedEffect
-import app.vidown.ui.settings.SettingsViewModel
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -35,6 +34,7 @@ class MainActivity : ComponentActivity() {
             val appTheme by mainViewModel.appTheme.collectAsStateWithLifecycle()
             val useDynamicColor by mainViewModel.useDynamicColor.collectAsStateWithLifecycle()
             val colorAccent by mainViewModel.colorAccent.collectAsStateWithLifecycle()
+            val activeDownloadCount by mainViewModel.activeDownloadCount.collectAsStateWithLifecycle()
 
             Theme(
                 appTheme = appTheme,
@@ -43,7 +43,12 @@ class MainActivity : ComponentActivity() {
             ) {
                 val navController = rememberNavController()
                 Scaffold(
-                    bottomBar = { BottomNavBar(navController = navController) },
+                    bottomBar = {
+                        BottomNavBar(
+                            navController = navController,
+                            activeDownloadCount = activeDownloadCount
+                        )
+                    },
                     modifier = Modifier.fillMaxSize()
                 ) { paddingValues ->
                     AppNavigation(

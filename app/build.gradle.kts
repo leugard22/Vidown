@@ -41,8 +41,8 @@ android {
         applicationId = "app.vidown"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "2026.07.16"
+        versionCode = 2
+        versionName = "2026.08.20"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

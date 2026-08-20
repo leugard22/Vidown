@@ -1,20 +1,13 @@
 package app.vidown.ui.components
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -23,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
@@ -39,7 +31,7 @@ fun ProgressBar(
     val isIndeterminate = status == DownloadStatus.QUEUED
     val animatedProgress by animateFloatAsState(
         targetValue = progressPercent / 100f,
-        animationSpec = spring(stiffness = 200f),
+        animationSpec = spring(stiffness = 250f),
         label = "DownloadProgress"
     )
 
@@ -51,11 +43,11 @@ fun ProgressBar(
     }
 
     val statusText = when (status) {
-        DownloadStatus.QUEUED -> "Queued..."
+        DownloadStatus.QUEUED -> "Queued"
         DownloadStatus.DOWNLOADING -> "Downloading"
-        DownloadStatus.MERGING -> "Muxing streams"
-        DownloadStatus.DONE -> "Complete"
-        DownloadStatus.FAILED -> "Failed"
+        DownloadStatus.MERGING -> "Muxing audio & video streams"
+        DownloadStatus.DONE -> "Download complete"
+        DownloadStatus.FAILED -> "Download failed"
         DownloadStatus.CANCELLED -> "Cancelled"
         DownloadStatus.PAUSED -> "Paused"
     }
@@ -64,7 +56,7 @@ fun ProgressBar(
         if (isIndeterminate) {
             LinearProgressIndicator(
                 color = barColor,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 strokeCap = StrokeCap.Round,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -75,7 +67,7 @@ fun ProgressBar(
             LinearProgressIndicator(
                 progress = { animatedProgress },
                 color = barColor,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 strokeCap = StrokeCap.Round,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -88,19 +80,19 @@ fun ProgressBar(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = statusText,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.outline,
-                modifier = Modifier.weight(1f)
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline
             )
             if (!isIndeterminate && status == DownloadStatus.DOWNLOADING) {
                 Text(
                     text = "$progressPercent%",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
                 )
             }

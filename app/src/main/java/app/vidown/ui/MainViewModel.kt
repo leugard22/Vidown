@@ -2,9 +2,11 @@ package app.vidown.ui
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.vidown.data.repository.DownloadRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -14,11 +16,12 @@ import javax.inject.Inject
 
 @HiltViewModel
 class MainViewModel @Inject constructor(
-    private val dataStore: DataStore<Preferences>
+    private val dataStore: DataStore<Preferences>,
+    downloadRepository: DownloadRepository
 ) : ViewModel() {
 
     private val appThemeKey = stringPreferencesKey("app_theme")
-    private val useDynamicColorKey = androidx.datastore.preferences.core.booleanPreferencesKey("use_dynamic_color")
+    private val useDynamicColorKey = booleanPreferencesKey("use_dynamic_color")
     private val colorAccentKey = stringPreferencesKey("color_accent")
 
     val appTheme: StateFlow<String> = dataStore.data.map { preferences ->
@@ -44,4 +47,12 @@ class MainViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = "default"
     )
+
+    val activeDownloadCount: StateFlow<Int> = downloadRepository.observeActiveDownloads()
+        .map { it.size }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = 0
+        )
 }

@@ -11,7 +11,6 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -37,8 +36,10 @@ private val StaticDarkColorScheme = darkColorScheme(
     onSurfaceVariant = DarkOnSurfaceVariant,
     outline = DarkOutline,
     outlineVariant = DarkOutlineVariant,
-    surfaceContainerHigh = Color(0xFF1B1D2A),
-    surfaceContainerHighest = Color(0xFF262837),
+    surfaceContainerLow = Color(0xFF141419),
+    surfaceContainer = Color(0xFF181820),
+    surfaceContainerHigh = Color(0xFF20202A),
+    surfaceContainerHighest = Color(0xFF282834),
     error = Color(0xFFFFB4AB),
     onError = Color(0xFF690005),
     errorContainer = Color(0xFF93000A),
@@ -66,8 +67,10 @@ private val StaticLightColorScheme = lightColorScheme(
     onSurfaceVariant = LightOnSurfaceVariant,
     outline = LightOutline,
     outlineVariant = LightOutlineVariant,
-    surfaceContainerHigh = Color(0xFFECEAF3),
-    surfaceContainerHighest = Color(0xFFE2E0E9),
+    surfaceContainerLow = Color(0xFFF7F4F9),
+    surfaceContainer = Color(0xFFF1EEF4),
+    surfaceContainerHigh = Color(0xFFEBE8EE),
+    surfaceContainerHighest = Color(0xFFE5E2E8),
     error = Color(0xFFBA1A1A),
     onError = Color(0xFFFFFFFF),
     errorContainer = Color(0xFFFFDAD6),
@@ -102,9 +105,11 @@ fun Theme(
         baseScheme.copy(
             background = Color.Black,
             surface = Color.Black,
-            surfaceVariant = Color(0xFF141416),
-            surfaceContainerHigh = Color(0xFF1A1A1E),
-            surfaceContainerHighest = Color(0xFF222228)
+            surfaceVariant = Color(0xFF101014),
+            surfaceContainerLow = Color(0xFF08080A),
+            surfaceContainer = Color(0xFF101014),
+            surfaceContainerHigh = Color(0xFF18181E),
+            surfaceContainerHighest = Color(0xFF22222A)
         )
     } else {
         baseScheme

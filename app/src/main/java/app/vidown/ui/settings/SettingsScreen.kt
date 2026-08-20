@@ -18,28 +18,34 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Cookie
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.SettingsSuggest
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.VideoSettings
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
-import app.vidown.ui.util.formatFileSize
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -47,6 +53,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,19 +65,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.vidown.ui.settings.components.SettingItemDivider
+import app.vidown.ui.settings.components.SettingSectionCard
+import app.vidown.ui.util.formatFileSize
 
 @Composable
 fun SettingsScreen(
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+
     val defaultQuality by viewModel.defaultQuality.collectAsStateWithLifecycle()
     val appTheme by viewModel.appTheme.collectAsStateWithLifecycle()
     val useDynamicColor by viewModel.useDynamicColor.collectAsStateWithLifecycle()
@@ -78,6 +95,7 @@ fun SettingsScreen(
     val maxConcurrentDownloads by viewModel.maxConcurrentDownloads.collectAsStateWithLifecycle()
     val downloadSpeedLimit by viewModel.downloadSpeedLimit.collectAsStateWithLifecycle()
     val customDownloadDir by viewModel.customDownloadDir.collectAsStateWithLifecycle()
+    val embedSubtitles by viewModel.embedSubtitles.collectAsStateWithLifecycle()
     val subtitleLangs by viewModel.subtitleLangs.collectAsStateWithLifecycle()
     val wifiOnlyDownloads by viewModel.wifiOnlyDownloads.collectAsStateWithLifecycle()
     val autoResumeReconnect by viewModel.autoResumeReconnect.collectAsStateWithLifecycle()
@@ -91,8 +109,6 @@ fun SettingsScreen(
     val updateStatus by viewModel.updateStatus.collectAsStateWithLifecycle()
     val appUpdateState by viewModel.appUpdateState.collectAsStateWithLifecycle()
 
-    var showSubLangsDialog by remember { mutableStateOf(false) }
-
     val youtubeLoggedIn by viewModel.youtubeLoggedIn.collectAsStateWithLifecycle()
     val instagramLoggedIn by viewModel.instagramLoggedIn.collectAsStateWithLifecycle()
     val twitterLoggedIn by viewModel.twitterLoggedIn.collectAsStateWithLifecycle()
@@ -100,17 +116,11 @@ fun SettingsScreen(
     val totalCookieCount by viewModel.totalCookieCount.collectAsStateWithLifecycle()
     val customCookieCount by viewModel.customCookieCount.collectAsStateWithLifecycle()
 
+    var showSubLangsDialog by remember { mutableStateOf(false) }
     var showPasteCookieDialog by remember { mutableStateOf(false) }
     var showClearCookiesDialog by remember { mutableStateOf(false) }
     var pasteCookieText by remember { mutableStateOf("") }
-
-    val cookieFilePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri ->
-        if (uri != null) {
-            viewModel.importCustomCookiesUri(uri)
-        }
-    }
+    var showFilenameDialog by remember { mutableStateOf(false) }
 
     var isQualityExpanded by remember { mutableStateOf(false) }
     var isThemeExpanded by remember { mutableStateOf(false) }
@@ -119,84 +129,20 @@ fun SettingsScreen(
     var isCodecExpanded by remember { mutableStateOf(false) }
     var isAudioFormatExpanded by remember { mutableStateOf(false) }
     var isAudioBitrateExpanded by remember { mutableStateOf(false) }
-    var isTemplateExpanded by remember { mutableStateOf(false) }
-
-    val codecRotationAngle by animateFloatAsState(
-        targetValue = if (isCodecExpanded) 180f else 0f,
-        label = "CodecArrowRotation"
-    )
-    val audioFormatRotationAngle by animateFloatAsState(
-        targetValue = if (isAudioFormatExpanded) 180f else 0f,
-        label = "AudioFormatArrowRotation"
-    )
-    val audioBitrateRotationAngle by animateFloatAsState(
-        targetValue = if (isAudioBitrateExpanded) 180f else 0f,
-        label = "AudioBitrateArrowRotation"
-    )
-    val templateRotationAngle by animateFloatAsState(
-        targetValue = if (isTemplateExpanded) 180f else 0f,
-        label = "TemplateArrowRotation"
-    )
-
-    val codecOptions = mapOf(
-        "any" to "Any (Best Quality)",
-        "h264" to "H.264 (Maximum Compatibility)",
-        "vp9" to "VP9 (Balanced)",
-        "av1" to "AV1 (Highest Compression)"
-    )
-
-    val audioFormatOptions = mapOf(
-        "mp3" to "MP3",
-        "m4a" to "M4A",
-        "aac" to "AAC",
-        "opus" to "OPUS",
-        "flac" to "FLAC"
-    )
-
-    val audioBitrateOptions = mapOf(
-        "320" to "320 kbps",
-        "256" to "256 kbps",
-        "192" to "192 kbps",
-        "128" to "128 kbps"
-    )
-
-    val templateOptions = mapOf(
-        "%(title)s.%(ext)s" to "Title Only",
-        "%(uploader)s - %(title)s.%(ext)s" to "Title + Channel / Uploader",
-        "%(upload_date)s - %(title)s.%(ext)s" to "Upload Date + Title",
-        "%(title)s [%(id)s].%(ext)s" to "Title + Video ID"
-    )
-
-    val qualityRotationAngle by animateFloatAsState(
-        targetValue = if (isQualityExpanded) 180f else 0f,
-        label = "QualityArrowRotation"
-    )
-    val themeRotationAngle by animateFloatAsState(
-        targetValue = if (isThemeExpanded) 180f else 0f,
-        label = "ThemeArrowRotation"
-    )
-    val concurrentRotationAngle by animateFloatAsState(
-        targetValue = if (isConcurrentExpanded) 180f else 0f,
-        label = "ConcurrentArrowRotation"
-    )
-    val speedLimitRotationAngle by animateFloatAsState(
-        targetValue = if (isSpeedLimitExpanded) 180f else 0f,
-        label = "SpeedLimitArrowRotation"
-    )
 
     val qualityOptions = mapOf(
-        "best" to "Best",
-        "1080p" to "1080p Video",
-        "720p" to "720p Video",
-        "480p" to "480p Video",
-        "audio" to "Audio"
+        "best" to "Best quality (auto)",
+        "1080p" to "1080p Full HD",
+        "720p" to "720p HD",
+        "480p" to "480p SD",
+        "audio" to "Audio only (MP3)"
     )
 
     val themeOptions = mapOf(
-        "system" to "System Default",
+        "system" to "System default",
         "light" to "Light",
         "dark" to "Dark",
-        "oled" to "Pure Black (OLED)"
+        "oled" to "Pure black (OLED)"
     )
 
     val speedLimitOptions = mapOf(
@@ -208,7 +154,28 @@ fun SettingsScreen(
         "5m" to "5 MB/s"
     )
 
-    val context = LocalContext.current
+    val codecOptions = mapOf(
+        "any" to "Any (best available)",
+        "h264" to "H.264 (broad compatibility)",
+        "vp9" to "VP9 (balanced)",
+        "av1" to "AV1 (high compression)"
+    )
+
+    val audioFormatOptions = mapOf(
+        "mp3" to "MP3",
+        "m4a" to "M4A",
+        "aac" to "AAC",
+        "opus" to "OPUS",
+        "flac" to "FLAC"
+    )
+
+    val audioBitrateOptions = mapOf(
+        "320" to "320 kbps (highest)",
+        "256" to "256 kbps",
+        "192" to "192 kbps (standard)",
+        "128" to "128 kbps"
+    )
+
     val dirPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
@@ -223,6 +190,14 @@ fun SettingsScreen(
         }
     }
 
+    val cookieFilePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importCustomCookiesUri(uri)
+        }
+    }
+
     val loginLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
@@ -233,8 +208,8 @@ fun SettingsScreen(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
+            .verticalScroll(rememberScrollState())
     ) {
         Spacer(modifier = Modifier.height(24.dp))
 
@@ -244,251 +219,64 @@ fun SettingsScreen(
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
         )
+        Text(
+            text = "Configure appearance, storage, audio/video codecs, and engine updates",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.outline
+        )
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(24.dp))
 
-        SectionLabel("General Preferences")
-        Spacer(modifier = Modifier.height(10.dp))
-
-        ElevatedCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .animateContentSize(),
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = CardDefaults.elevatedCardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant
-            )
-        ) {
-            ListItem(
-                headlineContent = {
-                    Text(
-                        text = "Default Quality",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                },
-                supportingContent = {
-                    Text(
-                        text = qualityOptions[defaultQuality] ?: "Best",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                },
-                leadingContent = {
-                    Icon(
-                        imageVector = Icons.Default.SettingsSuggest,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp)
-                    )
-                },
-                trailingContent = {
-                    Icon(
-                        imageVector = Icons.Default.ArrowDropDown,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .rotate(qualityRotationAngle)
-                            .size(24.dp)
-                    )
-                },
-                colors = ListItemDefaults.colors(
-                    containerColor = Color.Transparent,
-                    headlineColor = MaterialTheme.colorScheme.onSurface,
-                    leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    trailingIconColor = MaterialTheme.colorScheme.outline
-                ),
-                modifier = Modifier.clickable { isQualityExpanded = !isQualityExpanded }
-            )
-
-            if (isQualityExpanded) {
-                Spacer(
-                    modifier = Modifier
-                        .height(1.dp)
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant)
-                )
-
-                qualityOptions.forEach { (key, label) ->
-                    val isSelected = key == defaultQuality
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                            )
-                        },
-                        leadingContent = {
-                            RadioButton(
-                                selected = isSelected,
-                                onClick = {
-                                    viewModel.updateDefaultQuality(key)
-                                    isQualityExpanded = false
-                                }
-                            )
-                        },
-                        colors = ListItemDefaults.colors(
-                            containerColor = Color.Transparent,
-                            headlineColor = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        modifier = Modifier.clickable {
-                            viewModel.updateDefaultQuality(key)
-                            isQualityExpanded = false
-                        }
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
-
-            ListItem(
-                headlineContent = {
-                    Text(
-                        text = "App Theme",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                },
-                supportingContent = {
-                    Text(
-                        text = themeOptions[appTheme] ?: "System Default",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                },
-                leadingContent = {
-                    Icon(
-                        imageVector = Icons.Default.Palette,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp)
-                    )
-                },
-                trailingContent = {
-                    Icon(
-                        imageVector = Icons.Default.ArrowDropDown,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .rotate(themeRotationAngle)
-                            .size(24.dp)
-                    )
-                },
-                colors = ListItemDefaults.colors(
-                    containerColor = Color.Transparent,
-                    headlineColor = MaterialTheme.colorScheme.onSurface,
-                    leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    trailingIconColor = MaterialTheme.colorScheme.outline
-                ),
-                modifier = Modifier.clickable { isThemeExpanded = !isThemeExpanded }
-            )
-
-            if (isThemeExpanded) {
-                Spacer(
-                    modifier = Modifier
-                        .height(1.dp)
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant)
-                )
-
+        SettingSectionCard(title = "Appearance") {
+            ExpandableSettingItem(
+                icon = Icons.Default.Palette,
+                title = "App theme",
+                subtitle = themeOptions[appTheme] ?: "System default",
+                isExpanded = isThemeExpanded,
+                onToggle = { isThemeExpanded = !isThemeExpanded }
+            ) {
                 themeOptions.forEach { (key, label) ->
                     val isSelected = key == appTheme
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                            )
-                        },
-                        leadingContent = {
-                            RadioButton(
-                                selected = isSelected,
-                                onClick = {
-                                    viewModel.updateAppTheme(key)
-                                    isThemeExpanded = false
-                                }
-                            )
-                        },
-                        colors = ListItemDefaults.colors(
-                            containerColor = Color.Transparent,
-                            headlineColor = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        modifier = Modifier.clickable {
+                    RadioOptionRow(
+                        label = label,
+                        isSelected = isSelected,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.updateAppTheme(key)
                             isThemeExpanded = false
                         }
                     )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
             }
 
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                )
-
-                ListItem(
-                    headlineContent = {
-                        Text(
-                            text = "Dynamic Color",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium
-                        )
-                    },
-                    supportingContent = {
-                        Text(
-                            text = "Use system wallpaper colors (Material You)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.outline
-                        )
-                    },
-                    leadingContent = {
-                        Icon(
-                            imageVector = Icons.Default.Palette,
-                            contentDescription = null,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = useDynamicColor,
-                            onCheckedChange = { viewModel.updateUseDynamicColor(it) }
-                        )
-                    },
-                    colors = ListItemDefaults.colors(
-                        containerColor = Color.Transparent,
-                        headlineColor = MaterialTheme.colorScheme.onSurface,
-                        leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                SettingItemDivider()
+                SwitchSettingRow(
+                    icon = Icons.Default.Palette,
+                    title = "Dynamic color",
+                    subtitle = "Use wallpaper accent colors (Material You)",
+                    checked = useDynamicColor,
+                    onCheckedChange = { viewModel.updateUseDynamicColor(it) }
                 )
             }
 
             if (!useDynamicColor) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                )
-
+                SettingItemDivider()
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
                     Text(
-                        text = "Accent Color Preset",
+                        text = "Accent color preset",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     val accents = listOf(
-                        "default" to ("Purple" to app.vidown.ui.theme.BrandPrimary),
+                        "default" to ("Indigo" to app.vidown.ui.theme.BrandPrimary),
                         "ocean_blue" to ("Ocean" to app.vidown.ui.theme.OceanBluePrimary),
                         "emerald_green" to ("Emerald" to app.vidown.ui.theme.EmeraldGreenPrimary),
                         "sunset_orange" to ("Sunset" to app.vidown.ui.theme.SunsetOrangePrimary),
@@ -503,26 +291,28 @@ fun SettingsScreen(
                             val (label, accentColor) = pair
                             val isSelected = colorAccent == key
                             Column(
-                                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                                horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { viewModel.updateColorAccent(key) }
-                                    .padding(4.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.updateColorAccent(key)
+                                    }
+                                    .padding(6.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(androidx.compose.foundation.shape.CircleShape)
-                                        .background(accentColor),
-                                    contentAlignment = androidx.compose.ui.Alignment.Center
+                                Surface(
+                                    color = accentColor,
+                                    shape = CircleShape,
+                                    modifier = Modifier.size(36.dp)
                                 ) {
                                     if (isSelected) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(12.dp)
-                                                .clip(androidx.compose.foundation.shape.CircleShape)
-                                                .background(Color.White)
-                                        )
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Surface(
+                                                color = Color.White,
+                                                shape = CircleShape,
+                                                modifier = Modifier.size(10.dp)
+                                            ) {}
+                                        }
                                     }
                                 }
                                 Spacer(modifier = Modifier.height(4.dp))
@@ -536,820 +326,244 @@ fun SettingsScreen(
                     }
                 }
             }
+        }
 
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
+        SettingSectionCard(title = "Downloads & storage") {
+            val dirName = if (!customDownloadDir.isNullOrEmpty()) {
+                app.vidown.data.storage.CustomStorageHelper.getDirectoryName(context, customDownloadDir!!) ?: "Custom folder"
+            } else {
+                "Default (Movies & Music folders)"
+            }
 
             ListItem(
-                headlineContent = {
-                    Text(
-                        text = "Max Concurrent Downloads",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                },
-                supportingContent = {
-                    Text(
-                        text = "$maxConcurrentDownloads active downloads",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                },
-                leadingContent = {
-                    Icon(
-                        imageVector = Icons.Default.SettingsSuggest,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp)
-                    )
-                },
+                headlineContent = { Text("Download location", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) },
+                supportingContent = { Text(dirName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline) },
+                leadingContent = { Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(24.dp)) },
                 trailingContent = {
-                    Icon(
-                        imageVector = Icons.Default.ArrowDropDown,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .rotate(concurrentRotationAngle)
-                            .size(24.dp)
-                    )
+                    if (!customDownloadDir.isNullOrEmpty()) {
+                        IconButton(onClick = { viewModel.updateCustomDownloadDir(null) }) {
+                            Icon(Icons.Default.RestartAlt, contentDescription = "Reset location", tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
                 },
-                colors = ListItemDefaults.colors(
-                    containerColor = Color.Transparent,
-                    headlineColor = MaterialTheme.colorScheme.onSurface,
-                    leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    trailingIconColor = MaterialTheme.colorScheme.outline
-                ),
-                modifier = Modifier.clickable { isConcurrentExpanded = !isConcurrentExpanded }
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier.clickable { dirPickerLauncher.launch(null) }
             )
 
-            if (isConcurrentExpanded) {
-                Spacer(
-                    modifier = Modifier
-                        .height(1.dp)
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant)
-                )
+            SettingItemDivider()
 
+            ExpandableSettingItem(
+                icon = Icons.Default.Download,
+                title = "Concurrent downloads",
+                subtitle = "$maxConcurrentDownloads active downloads",
+                isExpanded = isConcurrentExpanded,
+                onToggle = { isConcurrentExpanded = !isConcurrentExpanded }
+            ) {
                 listOf(1, 2, 3, 4, 5).forEach { limit ->
                     val isSelected = limit == maxConcurrentDownloads
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                text = "$limit Active Download${if (limit > 1) "s" else ""}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                            )
-                        },
-                        leadingContent = {
-                            RadioButton(
-                                selected = isSelected,
-                                onClick = {
-                                    viewModel.updateMaxConcurrentDownloads(limit)
-                                    isConcurrentExpanded = false
-                                }
-                            )
-                        },
-                        colors = ListItemDefaults.colors(
-                            containerColor = Color.Transparent,
-                            headlineColor = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        modifier = Modifier.clickable {
+                    RadioOptionRow(
+                        label = "$limit concurrent download${if (limit > 1) "s" else ""}",
+                        isSelected = isSelected,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.updateMaxConcurrentDownloads(limit)
                             isConcurrentExpanded = false
                         }
                     )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
             }
 
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
+            SettingItemDivider()
 
-            ListItem(
-                headlineContent = {
-                    Text(
-                        text = "Download Speed Limit",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                },
-                supportingContent = {
-                    Text(
-                        text = speedLimitOptions[downloadSpeedLimit] ?: "Unlimited",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                },
-                leadingContent = {
-                    Icon(
-                        imageVector = Icons.Default.SettingsSuggest,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp)
-                    )
-                },
-                trailingContent = {
-                    Icon(
-                        imageVector = Icons.Default.ArrowDropDown,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .rotate(speedLimitRotationAngle)
-                            .size(24.dp)
-                    )
-                },
-                colors = ListItemDefaults.colors(
-                    containerColor = Color.Transparent,
-                    headlineColor = MaterialTheme.colorScheme.onSurface,
-                    leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    trailingIconColor = MaterialTheme.colorScheme.outline
-                ),
-                modifier = Modifier.clickable { isSpeedLimitExpanded = !isSpeedLimitExpanded }
-            )
-
-            if (isSpeedLimitExpanded) {
-                Spacer(
-                    modifier = Modifier
-                        .height(1.dp)
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant)
-                )
-
+            ExpandableSettingItem(
+                icon = Icons.Default.Speed,
+                title = "Download speed limit",
+                subtitle = speedLimitOptions[downloadSpeedLimit] ?: "Unlimited",
+                isExpanded = isSpeedLimitExpanded,
+                onToggle = { isSpeedLimitExpanded = !isSpeedLimitExpanded }
+            ) {
                 speedLimitOptions.forEach { (key, label) ->
                     val isSelected = key == downloadSpeedLimit
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                            )
-                        },
-                        leadingContent = {
-                            RadioButton(
-                                selected = isSelected,
-                                onClick = {
-                                    viewModel.updateDownloadSpeedLimit(key)
-                                    isSpeedLimitExpanded = false
-                                }
-                            )
-                        },
-                        colors = ListItemDefaults.colors(
-                            containerColor = Color.Transparent,
-                            headlineColor = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        modifier = Modifier.clickable {
+                    RadioOptionRow(
+                        label = label,
+                        isSelected = isSelected,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.updateDownloadSpeedLimit(key)
                             isSpeedLimitExpanded = false
                         }
                     )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
             }
 
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            SettingItemDivider()
+
+            SwitchSettingRow(
+                icon = Icons.Default.Wifi,
+                title = "Download on Wi-Fi only",
+                subtitle = "Pause downloads when connected to mobile data",
+                checked = wifiOnlyDownloads,
+                onCheckedChange = { viewModel.updateWifiOnlyDownloads(it) }
             )
 
-            val dirName = if (!customDownloadDir.isNullOrEmpty()) {
-                app.vidown.data.storage.CustomStorageHelper.getDirectoryName(context, customDownloadDir!!) ?: "Custom Folder"
-            } else {
-                "Default (Movies / Music)"
-            }
+            SettingItemDivider()
 
-            ListItem(
-                headlineContent = {
-                    Text(
-                        text = "Download Location",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                },
-                supportingContent = {
-                    Text(
-                        text = dirName,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                },
-                leadingContent = {
-                    Icon(
-                        imageVector = Icons.Default.FolderOpen,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp)
-                    )
-                },
-                trailingContent = {
-                    if (!customDownloadDir.isNullOrEmpty()) {
-                        IconButton(onClick = { viewModel.updateCustomDownloadDir(null) }) {
-                            Icon(
-                                imageVector = Icons.Default.RestartAlt,
-                                contentDescription = "Reset Location",
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(24.dp)
-                            )
+            SwitchSettingRow(
+                icon = Icons.Default.Sync,
+                title = "Auto-resume on network reconnect",
+                subtitle = "Resume interrupted downloads when connection restores",
+                checked = autoResumeReconnect,
+                onCheckedChange = { viewModel.updateAutoResumeReconnect(it) }
+            )
+
+            SettingItemDivider()
+
+            SwitchSettingRow(
+                icon = Icons.Default.RestartAlt,
+                title = "Auto-resume on system boot",
+                subtitle = "Resume queued downloads after device restarts",
+                checked = autoResumeBoot,
+                onCheckedChange = { viewModel.updateAutoResumeBoot(it) }
+            )
+        }
+
+        SettingSectionCard(title = "Media & formats") {
+            ExpandableSettingItem(
+                icon = Icons.Default.VideoSettings,
+                title = "Default quality",
+                subtitle = qualityOptions[defaultQuality] ?: "Best quality (auto)",
+                isExpanded = isQualityExpanded,
+                onToggle = { isQualityExpanded = !isQualityExpanded }
+            ) {
+                qualityOptions.forEach { (key, label) ->
+                    val isSelected = key == defaultQuality
+                    RadioOptionRow(
+                        label = label,
+                        isSelected = isSelected,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.updateDefaultQuality(key)
+                            isQualityExpanded = false
                         }
-                    }
-                },
-                colors = ListItemDefaults.colors(
-                    containerColor = Color.Transparent,
-                    headlineColor = MaterialTheme.colorScheme.onSurface,
-                    leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
-                ),
-                modifier = Modifier.clickable { dirPickerLauncher.launch(null) }
-            )
-
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
-
-            val embedSubtitles by viewModel.embedSubtitles.collectAsStateWithLifecycle()
-            ListItem(
-                headlineContent = {
-                    Text(
-                        text = "Embed Subtitles",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
                     )
-                },
-                supportingContent = {
-                    Text(
-                        text = "Download and mux subtitles into video files",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                },
-                leadingContent = {
-                    Icon(
-                        imageVector = Icons.Default.Subtitles,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp)
-                    )
-                },
-                trailingContent = {
-                    Switch(
-                        checked = embedSubtitles,
-                        onCheckedChange = { viewModel.updateEmbedSubtitles(it) }
-                    )
-                },
-                colors = ListItemDefaults.colors(
-                    containerColor = Color.Transparent,
-                    headlineColor = MaterialTheme.colorScheme.onSurface,
-                    leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            )
-
-            if (embedSubtitles) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                )
-
-                ListItem(
-                    headlineContent = {
-                        Text(
-                            text = "Subtitle Languages",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium
-                        )
-                    },
-                    supportingContent = {
-                        Text(
-                            text = subtitleLangs.split(",").joinToString(", ") { it.trim() },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.outline
-                        )
-                    },
-                    leadingContent = {
-                        Icon(
-                            imageVector = Icons.Default.Subtitles,
-                            contentDescription = null,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    },
-                    colors = ListItemDefaults.colors(
-                        containerColor = Color.Transparent,
-                        headlineColor = MaterialTheme.colorScheme.onSurface,
-                        leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    ),
-                    modifier = Modifier.clickable { showSubLangsDialog = true }
-                )
+                }
             }
-        }
 
-        Spacer(modifier = Modifier.height(28.dp))
+            SettingItemDivider()
 
-        SectionLabel("Network & Background Reliability")
-        Spacer(modifier = Modifier.height(10.dp))
-
-        ElevatedCard(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = CardDefaults.elevatedCardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant
-            )
-        ) {
-            ListItem(
-                headlineContent = {
-                    Text(
-                        text = "Download over Wi-Fi Only",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                },
-                supportingContent = {
-                    Text(
-                        text = "Pause active downloads when connected to cellular data",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                },
-                leadingContent = {
-                    Icon(
-                        imageVector = Icons.Default.SettingsSuggest,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp)
-                    )
-                },
-                trailingContent = {
-                    Switch(
-                        checked = wifiOnlyDownloads,
-                        onCheckedChange = { viewModel.updateWifiOnlyDownloads(it) }
-                    )
-                },
-                colors = ListItemDefaults.colors(
-                    containerColor = Color.Transparent,
-                    headlineColor = MaterialTheme.colorScheme.onSurface,
-                    leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            )
-
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
-
-            ListItem(
-                headlineContent = {
-                    Text(
-                        text = "Auto-Resume on Reconnect",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                },
-                supportingContent = {
-                    Text(
-                        text = "Automatically resume downloads when network connection is restored",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                },
-                leadingContent = {
-                    Icon(
-                        imageVector = Icons.Default.RestartAlt,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp)
-                    )
-                },
-                trailingContent = {
-                    Switch(
-                        checked = autoResumeReconnect,
-                        onCheckedChange = { viewModel.updateAutoResumeReconnect(it) }
-                    )
-                },
-                colors = ListItemDefaults.colors(
-                    containerColor = Color.Transparent,
-                    headlineColor = MaterialTheme.colorScheme.onSurface,
-                    leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            )
-
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
-
-            ListItem(
-                headlineContent = {
-                    Text(
-                        text = "Auto-Resume on Device Startup",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                },
-                supportingContent = {
-                    Text(
-                        text = "Resume pending download queue after device reboots",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                },
-                leadingContent = {
-                    Icon(
-                        imageVector = Icons.Default.SystemUpdate,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp)
-                    )
-                },
-                trailingContent = {
-                    Switch(
-                        checked = autoResumeBoot,
-                        onCheckedChange = { viewModel.updateAutoResumeBoot(it) }
-                    )
-                },
-                colors = ListItemDefaults.colors(
-                    containerColor = Color.Transparent,
-                    headlineColor = MaterialTheme.colorScheme.onSurface,
-                    leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            )
-        }
-
-        Spacer(modifier = Modifier.height(28.dp))
-
-        SectionLabel("Media & Format Options")
-        Spacer(modifier = Modifier.height(10.dp))
-
-        ElevatedCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .animateContentSize(),
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = CardDefaults.elevatedCardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant
-            )
-        ) {
-            ListItem(
-                headlineContent = {
-                    Text(
-                        text = "Preferred Video Codec",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                },
-                supportingContent = {
-                    Text(
-                        text = codecOptions[preferredVideoCodec] ?: "Any (Best Quality)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                },
-                leadingContent = {
-                    Icon(
-                        imageVector = Icons.Default.SettingsSuggest,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp)
-                    )
-                },
-                trailingContent = {
-                    Icon(
-                        imageVector = Icons.Default.ArrowDropDown,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .rotate(codecRotationAngle)
-                            .size(24.dp)
-                    )
-                },
-                colors = ListItemDefaults.colors(
-                    containerColor = Color.Transparent,
-                    headlineColor = MaterialTheme.colorScheme.onSurface,
-                    leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    trailingIconColor = MaterialTheme.colorScheme.outline
-                ),
-                modifier = Modifier.clickable { isCodecExpanded = !isCodecExpanded }
-            )
-
-            if (isCodecExpanded) {
-                Spacer(
-                    modifier = Modifier
-                        .height(1.dp)
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant)
-                )
-
+            ExpandableSettingItem(
+                icon = Icons.Default.Code,
+                title = "Preferred video codec",
+                subtitle = codecOptions[preferredVideoCodec] ?: "Any (best available)",
+                isExpanded = isCodecExpanded,
+                onToggle = { isCodecExpanded = !isCodecExpanded }
+            ) {
                 codecOptions.forEach { (key, label) ->
                     val isSelected = key == preferredVideoCodec
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                            )
-                        },
-                        leadingContent = {
-                            RadioButton(
-                                selected = isSelected,
-                                onClick = {
-                                    viewModel.updatePreferredVideoCodec(key)
-                                    isCodecExpanded = false
-                                }
-                            )
-                        },
-                        colors = ListItemDefaults.colors(
-                            containerColor = Color.Transparent,
-                            headlineColor = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        modifier = Modifier.clickable {
+                    RadioOptionRow(
+                        label = label,
+                        isSelected = isSelected,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.updatePreferredVideoCodec(key)
                             isCodecExpanded = false
                         }
                     )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
             }
 
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
+            SettingItemDivider()
 
-            ListItem(
-                headlineContent = {
-                    Text(
-                        text = "Preferred Audio Format",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                },
-                supportingContent = {
-                    Text(
-                        text = audioFormatOptions[preferredAudioFormat] ?: "MP3",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                },
-                leadingContent = {
-                    Icon(
-                        imageVector = Icons.Default.Subtitles,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp)
-                    )
-                },
-                trailingContent = {
-                    Icon(
-                        imageVector = Icons.Default.ArrowDropDown,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .rotate(audioFormatRotationAngle)
-                            .size(24.dp)
-                    )
-                },
-                colors = ListItemDefaults.colors(
-                    containerColor = Color.Transparent,
-                    headlineColor = MaterialTheme.colorScheme.onSurface,
-                    leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    trailingIconColor = MaterialTheme.colorScheme.outline
-                ),
-                modifier = Modifier.clickable { isAudioFormatExpanded = !isAudioFormatExpanded }
-            )
-
-            if (isAudioFormatExpanded) {
-                Spacer(
-                    modifier = Modifier
-                        .height(1.dp)
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant)
-                )
-
+            ExpandableSettingItem(
+                icon = Icons.Default.MusicNote,
+                title = "Preferred audio format",
+                subtitle = audioFormatOptions[preferredAudioFormat] ?: "MP3",
+                isExpanded = isAudioFormatExpanded,
+                onToggle = { isAudioFormatExpanded = !isAudioFormatExpanded }
+            ) {
                 audioFormatOptions.forEach { (key, label) ->
                     val isSelected = key == preferredAudioFormat
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                            )
-                        },
-                        leadingContent = {
-                            RadioButton(
-                                selected = isSelected,
-                                onClick = {
-                                    viewModel.updatePreferredAudioFormat(key)
-                                    isAudioFormatExpanded = false
-                                }
-                            )
-                        },
-                        colors = ListItemDefaults.colors(
-                            containerColor = Color.Transparent,
-                            headlineColor = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        modifier = Modifier.clickable {
+                    RadioOptionRow(
+                        label = label,
+                        isSelected = isSelected,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.updatePreferredAudioFormat(key)
                             isAudioFormatExpanded = false
                         }
                     )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
             }
 
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
+            SettingItemDivider()
 
-            ListItem(
-                headlineContent = {
-                    Text(
-                        text = "Preferred Audio Bitrate",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                },
-                supportingContent = {
-                    Text(
-                        text = audioBitrateOptions[preferredAudioBitrate] ?: "192 kbps",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                },
-                leadingContent = {
-                    Icon(
-                        imageVector = Icons.Default.SettingsSuggest,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp)
-                    )
-                },
-                trailingContent = {
-                    Icon(
-                        imageVector = Icons.Default.ArrowDropDown,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .rotate(audioBitrateRotationAngle)
-                            .size(24.dp)
-                    )
-                },
-                colors = ListItemDefaults.colors(
-                    containerColor = Color.Transparent,
-                    headlineColor = MaterialTheme.colorScheme.onSurface,
-                    leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    trailingIconColor = MaterialTheme.colorScheme.outline
-                ),
-                modifier = Modifier.clickable { isAudioBitrateExpanded = !isAudioBitrateExpanded }
-            )
-
-            if (isAudioBitrateExpanded) {
-                Spacer(
-                    modifier = Modifier
-                        .height(1.dp)
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant)
-                )
-
+            ExpandableSettingItem(
+                icon = Icons.Default.Speed,
+                title = "Audio bitrate",
+                subtitle = audioBitrateOptions[preferredAudioBitrate] ?: "320 kbps (highest)",
+                isExpanded = isAudioBitrateExpanded,
+                onToggle = { isAudioBitrateExpanded = !isAudioBitrateExpanded }
+            ) {
                 audioBitrateOptions.forEach { (key, label) ->
                     val isSelected = key == preferredAudioBitrate
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                            )
-                        },
-                        leadingContent = {
-                            RadioButton(
-                                selected = isSelected,
-                                onClick = {
-                                    viewModel.updatePreferredAudioBitrate(key)
-                                    isAudioBitrateExpanded = false
-                                }
-                            )
-                        },
-                        colors = ListItemDefaults.colors(
-                            containerColor = Color.Transparent,
-                            headlineColor = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        modifier = Modifier.clickable {
+                    RadioOptionRow(
+                        label = label,
+                        isSelected = isSelected,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.updatePreferredAudioBitrate(key)
                             isAudioBitrateExpanded = false
                         }
                     )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
             }
 
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            SettingItemDivider()
+
+            SwitchSettingRow(
+                icon = Icons.Default.Subtitles,
+                title = "Embed subtitles",
+                subtitle = "Download and mux subtitles directly into video containers",
+                checked = embedSubtitles,
+                onCheckedChange = { viewModel.updateEmbedSubtitles(it) }
             )
+
+            if (embedSubtitles) {
+                SettingItemDivider()
+                ListItem(
+                    headlineContent = { Text("Subtitle languages", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) },
+                    supportingContent = { Text("Selected: $subtitleLangs", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline) },
+                    leadingContent = { Icon(Icons.Default.Language, contentDescription = null, modifier = Modifier.size(24.dp)) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clickable { showSubLangsDialog = true }
+                )
+            }
+
+            SettingItemDivider()
 
             ListItem(
-                headlineContent = {
-                    Text(
-                        text = "Filename Template",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                },
-                supportingContent = {
-                    Text(
-                        text = templateOptions[filenameTemplate] ?: filenameTemplate,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                },
-                leadingContent = {
-                    Icon(
-                        imageVector = Icons.Default.FolderOpen,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp)
-                    )
-                },
-                trailingContent = {
-                    Icon(
-                        imageVector = Icons.Default.ArrowDropDown,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .rotate(templateRotationAngle)
-                            .size(24.dp)
-                    )
-                },
-                colors = ListItemDefaults.colors(
-                    containerColor = Color.Transparent,
-                    headlineColor = MaterialTheme.colorScheme.onSurface,
-                    leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    trailingIconColor = MaterialTheme.colorScheme.outline
-                ),
-                modifier = Modifier.clickable { isTemplateExpanded = !isTemplateExpanded }
+                headlineContent = { Text("Filename template", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) },
+                supportingContent = { Text(filenameTemplate, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline) },
+                leadingContent = { Icon(Icons.Default.Code, contentDescription = null, modifier = Modifier.size(24.dp)) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier.clickable { showFilenameDialog = true }
             )
-
-            if (isTemplateExpanded) {
-                Spacer(
-                    modifier = Modifier
-                        .height(1.dp)
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant)
-                )
-
-                templateOptions.forEach { (key, label) ->
-                    val isSelected = key == filenameTemplate
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                            )
-                        },
-                        leadingContent = {
-                            RadioButton(
-                                selected = isSelected,
-                                onClick = {
-                                    viewModel.updateFilenameTemplate(key)
-                                    isTemplateExpanded = false
-                                }
-                            )
-                        },
-                        colors = ListItemDefaults.colors(
-                            containerColor = Color.Transparent,
-                            headlineColor = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        modifier = Modifier.clickable {
-                            viewModel.updateFilenameTemplate(key)
-                            isTemplateExpanded = false
-                        }
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-            }
         }
 
-        Spacer(modifier = Modifier.height(28.dp))
-
-        SectionLabel("Site Accounts")
-        Spacer(modifier = Modifier.height(10.dp))
-
-        ElevatedCard(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = CardDefaults.elevatedCardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant
-            )
-        ) {
+        SettingSectionCard(title = "Account logins") {
             val platforms = listOf(
-                "YouTube" to youtubeLoggedIn,
-                "Instagram" to instagramLoggedIn,
-                "Twitter" to twitterLoggedIn,
-                "TikTok" to tiktokLoggedIn
+                Triple("YouTube", youtubeLoggedIn, app.vidown.ui.theme.PlatformYoutube),
+                Triple("Instagram", instagramLoggedIn, app.vidown.ui.theme.PlatformInstagram),
+                Triple("Twitter", twitterLoggedIn, app.vidown.ui.theme.PlatformTwitter),
+                Triple("TikTok", tiktokLoggedIn, app.vidown.ui.theme.PlatformTiktok)
             )
 
-            platforms.forEachIndexed { index, (name, isLoggedIn) ->
+            platforms.forEachIndexed { index, (name, isLoggedIn, brandColor) ->
                 ListItem(
-                    headlineContent = {
-                        Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    },
+                    headlineContent = { Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) },
                     supportingContent = {
                         Text(
-                            text = if (isLoggedIn) "Logged In" else "Logged Out",
+                            text = if (isLoggedIn) "Logged in (active session)" else "Logged out",
                             style = MaterialTheme.typography.labelSmall,
                             color = if (isLoggedIn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
                         )
@@ -1358,6 +572,7 @@ fun SettingsScreen(
                         Icon(
                             imageVector = Icons.Default.AccountCircle,
                             contentDescription = null,
+                            tint = if (isLoggedIn) brandColor else MaterialTheme.colorScheme.outline,
                             modifier = Modifier.size(24.dp)
                         )
                     },
@@ -1378,42 +593,18 @@ fun SettingsScreen(
                             }
                         }
                     },
-                    colors = ListItemDefaults.colors(
-                        containerColor = Color.Transparent,
-                        headlineColor = MaterialTheme.colorScheme.onSurface,
-                        leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                 )
 
                 if (index < platforms.lastIndex) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
+                    SettingItemDivider()
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(28.dp))
-
-        SectionLabel("Cookie Management")
-        Spacer(modifier = Modifier.height(10.dp))
-
-        ElevatedCard(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = CardDefaults.elevatedCardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant
-            )
-        ) {
+        SettingSectionCard(title = "Cookies & authentication") {
             ListItem(
-                headlineContent = {
-                    Text(
-                        text = "Active Netscape Cookies",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                },
+                headlineContent = { Text("Active cookies", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) },
                 supportingContent = {
                     Text(
                         text = if (totalCookieCount > 0) "$totalCookieCount active cookie rules ($customCookieCount custom)" else "No custom cookies loaded",
@@ -1421,292 +612,84 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.outline
                     )
                 },
-                leadingContent = {
-                    Icon(
-                        imageVector = Icons.Default.Subtitles,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp)
-                    )
-                },
-                trailingContent = {
-                    Text(
-                        text = if (totalCookieCount > 0) "Active" else "Inactive",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (totalCookieCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                },
-                colors = ListItemDefaults.colors(
-                    containerColor = Color.Transparent,
-                    headlineColor = MaterialTheme.colorScheme.onSurface,
-                    leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                leadingContent = { Icon(Icons.Default.Cookie, contentDescription = null, modifier = Modifier.size(24.dp)) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
             )
 
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
+            SettingItemDivider()
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Button(
                     onClick = { cookieFilePickerLauncher.launch("*/*") },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(10.dp)
                 ) {
-                    Text("Import File", maxLines = 1)
+                    Text("Import file")
                 }
 
                 Button(
                     onClick = { showPasteCookieDialog = true },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(10.dp)
                 ) {
-                    Text("Paste Text", maxLines = 1)
+                    Text("Paste text")
                 }
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                TextButton(
-                    onClick = {
-                        val cookieText = app.vidown.data.python.CookieHelper.exportCookiesText(context)
-                        if (!cookieText.isNullOrBlank()) {
-                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, cookieText)
-                                putExtra(Intent.EXTRA_TITLE, "cookies.txt")
-                            }
-                            context.startActivity(Intent.createChooser(shareIntent, "Export cookies.txt"))
-                        }
-                    },
-                    enabled = totalCookieCount > 0,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Export", maxLines = 1)
-                }
-
-                TextButton(
-                    onClick = { showClearCookiesDialog = true },
-                    enabled = totalCookieCount > 0,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Clear All", maxLines = 1)
-                }
+            if (totalCookieCount > 0) {
+                SettingItemDivider()
+                ListItem(
+                    headlineContent = { Text("Clear all cookies", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) },
+                    supportingContent = { Text("Remove stored cookies and log out of all sites", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline) },
+                    leadingContent = { Icon(Icons.Default.RestartAlt, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(24.dp)) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clickable { showClearCookiesDialog = true }
+                )
             }
         }
 
-        Spacer(modifier = Modifier.height(28.dp))
-
-        SectionLabel("System")
-        Spacer(modifier = Modifier.height(10.dp))
-
-        ElevatedCard(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = CardDefaults.elevatedCardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant
-            )
-        ) {
-            val currentAppVersion = remember(context) {
-                try {
-                    val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-                    pInfo.versionName ?: "1.0.0"
-                } catch (e: Exception) {
-                    "1.0.0"
-                }
-            }
-
+        SettingSectionCard(title = "System & engine") {
             ListItem(
-                headlineContent = {
-                    Text(
-                        text = "Vidown Application",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                },
-                supportingContent = {
-                    val statusText = when (val state = appUpdateState) {
-                        AppUpdateState.Idle -> "v$currentAppVersion"
-                        AppUpdateState.Checking -> "Checking for updates..."
-                        is AppUpdateState.UpdateAvailable -> "v${state.latestVersionName} available"
-                        is AppUpdateState.Downloading -> "Downloading: ${(state.progress * 100).toInt()}%"
-                        is AppUpdateState.ReadyToInstall -> "Ready to install"
-                        AppUpdateState.UpToDate -> "v$currentAppVersion (Up to date)"
-                        is AppUpdateState.Error -> "Update failed: ${state.message}"
-                    }
-                    val statusColor = when (appUpdateState) {
-                        is AppUpdateState.Error -> MaterialTheme.colorScheme.error
-                        is AppUpdateState.UpdateAvailable, is AppUpdateState.ReadyToInstall -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.outline
-                    }
-                    Text(
-                        text = statusText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = statusColor
-                    )
-                },
-                leadingContent = {
-                    Icon(
-                        imageVector = Icons.Default.SystemUpdate,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp)
-                    )
-                },
-                trailingContent = {
-                    when (val state = appUpdateState) {
-                        AppUpdateState.Checking, is AppUpdateState.Downloading -> {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        is AppUpdateState.UpdateAvailable -> {
-                            TextButton(
-                                onClick = { viewModel.downloadAppUpdate(state.downloadUrl) }
-                            ) {
-                                Text("Update", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                        is AppUpdateState.ReadyToInstall -> {
-                            TextButton(
-                                onClick = { viewModel.installApk(state.apkFile) }
-                            ) {
-                                Text("Install", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                        else -> {
-                            TextButton(
-                                onClick = { viewModel.checkAppUpdates(manual = true) }
-                            ) {
-                                Text("Check")
-                            }
-                        }
-                    }
-                },
-                colors = ListItemDefaults.colors(
-                    containerColor = Color.Transparent,
-                    headlineColor = MaterialTheme.colorScheme.onSurface,
-                    leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            )
-
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
-
-            ListItem(
-                headlineContent = {
-                    Text(
-                        text = "Python Engine (Chaquopy)",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                },
-                supportingContent = {
-                    Text(
-                        text = if (pythonVersion == "...") "Loading..." else "v$pythonVersion",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                },
-                leadingContent = {
-                    Icon(
-                        imageVector = Icons.Default.Info,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp)
-                    )
-                },
-                colors = ListItemDefaults.colors(
-                    containerColor = Color.Transparent,
-                    headlineColor = MaterialTheme.colorScheme.onSurface,
-                    leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            )
-
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
-
-            ListItem(
-                headlineContent = {
-                    Text(
-                        text = "yt-dlp Engine",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                },
-                supportingContent = {
-                    val statusText = when (val status = updateStatus) {
-                        UpdateStatus.Idle -> if (ytdlVersion == "...") "Loading..." else "v$ytdlVersion"
-                        UpdateStatus.Checking -> "Checking for updates..."
-                        is UpdateStatus.UpdateAvailable -> "Update available (v${status.latestVersion})"
-                        UpdateStatus.Downloading -> "Downloading update..."
-                        UpdateStatus.UpToDate -> "Engine is up to date (v$ytdlVersion)"
-                        is UpdateStatus.Error -> "Update failed: ${status.message}"
-                    }
-                    val statusColor = when (updateStatus) {
-                        is UpdateStatus.Error -> MaterialTheme.colorScheme.error
-                        is UpdateStatus.UpdateAvailable -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.outline
-                    }
-                    Text(
-                        text = statusText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = statusColor
-                    )
-                },
-                leadingContent = {
-                    Icon(
-                        imageVector = Icons.Default.Info,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp)
-                    )
-                },
+                headlineContent = { Text("yt-dlp core engine", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) },
+                supportingContent = { Text("Version: $ytdlVersion", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline) },
+                leadingContent = { Icon(Icons.Default.SystemUpdate, contentDescription = null, modifier = Modifier.size(24.dp)) },
                 trailingContent = {
                     when (updateStatus) {
-                        UpdateStatus.Checking, UpdateStatus.Downloading -> {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
+                        is UpdateStatus.Checking, is UpdateStatus.Downloading -> CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                         is UpdateStatus.UpdateAvailable -> {
-                            TextButton(
-                                onClick = { viewModel.downloadUpdate() }
+                            Button(
+                                onClick = { viewModel.downloadUpdate() },
+                                shape = RoundedCornerShape(8.dp)
                             ) {
-                                Text("Update", fontWeight = FontWeight.Bold)
+                                Text("Install update")
                             }
                         }
                         else -> {
-                            TextButton(
-                                onClick = { viewModel.checkForUpdates() }
-                            ) {
-                                Text("Check")
+                            TextButton(onClick = { viewModel.checkForUpdates() }) {
+                                Text("Check update")
                             }
                         }
                     }
                 },
-                colors = ListItemDefaults.colors(
-                    containerColor = Color.Transparent,
-                    headlineColor = MaterialTheme.colorScheme.onSurface,
-                    leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+            )
+
+            SettingItemDivider()
+
+            ListItem(
+                headlineContent = { Text("Chaquopy Python runtime", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) },
+                supportingContent = { Text("Version: $pythonVersion", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline) },
+                leadingContent = { Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(24.dp)) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
             )
         }
 
-        Spacer(modifier = Modifier.height(36.dp))
+        Spacer(modifier = Modifier.height(32.dp))
     }
 
     if (showSubLangsDialog) {
@@ -1714,6 +697,70 @@ fun SettingsScreen(
             currentLangs = subtitleLangs,
             onDismiss = { showSubLangsDialog = false },
             onSave = { viewModel.updateSubtitleLangs(it) }
+        )
+    }
+
+    if (showFilenameDialog) {
+        FilenameTemplateDialog(
+            currentTemplate = filenameTemplate,
+            onDismiss = { showFilenameDialog = false },
+            onSave = { viewModel.updateFilenameTemplate(it) }
+        )
+    }
+
+    if (showPasteCookieDialog) {
+        AlertDialog(
+            onDismissRequest = { showPasteCookieDialog = false },
+            title = { Text("Paste Netscape cookies", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = pasteCookieText,
+                    onValueChange = { pasteCookieText = it },
+                    placeholder = { Text("Paste raw cookies.txt content here...") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(180.dp),
+                    shape = RoundedCornerShape(12.dp)
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.importCustomCookiesText(pasteCookieText)
+                    pasteCookieText = ""
+                    showPasteCookieDialog = false
+                }) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPasteCookieDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (showClearCookiesDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearCookiesDialog = false },
+            title = { Text("Clear all cookies?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) },
+            text = { Text("This will remove all session cookies and log you out of YouTube, Instagram, TikTok, and X.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.clearAllCookies()
+                        showClearCookiesDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Clear")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearCookiesDialog = false }) {
+                    Text("Cancel")
+                }
+            }
         )
     }
 
@@ -1725,6 +772,178 @@ fun SettingsScreen(
             onDismiss = { viewModel.resetAppUpdateState() }
         )
     }
+}
+
+@Composable
+private fun ExpandableSettingItem(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    isExpanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val rotationAngle by animateFloatAsState(
+        targetValue = if (isExpanded) 180f else 0f,
+        label = "ArrowRotation"
+    )
+
+    Column(modifier = Modifier.animateContentSize()) {
+        ListItem(
+            headlineContent = { Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) },
+            supportingContent = { Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline) },
+            leadingContent = { Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp)) },
+            trailingContent = {
+                Icon(
+                    imageVector = Icons.Default.ArrowDropDown,
+                    contentDescription = null,
+                    modifier = Modifier.rotate(rotationAngle)
+                )
+            },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            modifier = Modifier.clickable(onClick = onToggle)
+        )
+
+        if (isExpanded) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp)
+            ) {
+                content()
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+        }
+    }
+}
+
+@Composable
+private fun SwitchSettingRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    ListItem(
+        headlineContent = { Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) },
+        supportingContent = { Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline) },
+        leadingContent = { Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp)) },
+        trailingContent = {
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange
+            )
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+    )
+}
+
+@Composable
+private fun RadioOptionRow(
+    label: String,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
+    ListItem(
+        headlineContent = {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+            )
+        },
+        leadingContent = {
+            RadioButton(
+                selected = isSelected,
+                onClick = onClick
+            )
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.clickable(onClick = onClick)
+    )
+}
+
+@Composable
+fun FilenameTemplateDialog(
+    currentTemplate: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit
+) {
+    var templateText by remember { mutableStateOf(currentTemplate) }
+    val tags = listOf(
+        "%(title)s" to "Title",
+        "%(uploader)s" to "Uploader",
+        "%(upload_date)s" to "Date",
+        "%(id)s" to "ID",
+        "%(ext)s" to "Extension"
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Filename template", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "Configure how downloaded files are named on disk:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.outline
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+
+                OutlinedTextField(
+                    value = templateText,
+                    onValueChange = { templateText = it },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "Click to insert variable tags:",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    tags.forEach { (tag, label) ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { templateText += tag }
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                onSave(templateText)
+                onDismiss()
+            }) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 
 @Composable
@@ -1761,11 +980,11 @@ fun SubtitleLangsDialog(
     }
     var customCodesText by remember { mutableStateOf(initialCustom) }
 
-    androidx.compose.material3.AlertDialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "Subtitle Languages",
+                text = "Subtitle languages",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
@@ -1818,16 +1037,17 @@ fun SubtitleLangsDialog(
                 OutlinedTextField(
                     value = customCodesText,
                     onValueChange = { customCodesText = it },
-                    label = { Text("Custom Codes") },
+                    label = { Text("Custom codes") },
                     placeholder = { Text("e.g. all, zh-Hant, es-orig") },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
                 )
             }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = {
                     val customList = customCodesText.split(",")
                         .map { it.trim() }
@@ -1849,17 +1069,6 @@ fun SubtitleLangsDialog(
 }
 
 @Composable
-fun SectionLabel(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.outline,
-        modifier = Modifier.padding(horizontal = 4.dp)
-    )
-}
-
-@Composable
 fun AppUpdateDialog(
     state: AppUpdateState.UpdateAvailable,
     onConfirm: () -> Unit,
@@ -1869,7 +1078,7 @@ fun AppUpdateDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "New Update: v${state.latestVersionName}",
+                text = "New update available: v${state.latestVersionName}",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
@@ -1878,7 +1087,7 @@ fun AppUpdateDialog(
             Column(modifier = Modifier.fillMaxWidth()) {
                 if (state.sizeBytes > 0L) {
                     Text(
-                        text = "Download Size: ${state.sizeBytes.formatFileSize()}",
+                        text = "Download size: ${state.sizeBytes.formatFileSize()}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -1896,8 +1105,8 @@ fun AppUpdateDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 200.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                         .padding(12.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
@@ -1911,7 +1120,7 @@ fun AppUpdateDialog(
         },
         confirmButton = {
             Button(onClick = onConfirm) {
-                Text("Update Now")
+                Text("Update now")
             }
         },
         dismissButton = {
